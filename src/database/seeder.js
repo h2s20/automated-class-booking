@@ -1,5 +1,7 @@
 import bcrypt from "bcryptjs";
 import { getDatabase, initializeDatabase } from "./config.js";
+import fs from "fs";
+import path from "path";
 
 /**
  * Database Seeder
@@ -44,6 +46,8 @@ const AUTOMATIONS = [
     target_class_time: "06:30",
     weekday: 2, // Tuesday
     run_time: "06:00",
+    booking_username: "st_hattenberger@hotmail.com",
+    booking_password: "password2025!",
     is_active: true,
   },
   {
@@ -53,6 +57,8 @@ const AUTOMATIONS = [
     target_class_time: "07:00",
     weekday: 1, // Monday
     run_time: "06:30",
+    booking_username: "st_hattenberger@hotmail.com",
+    booking_password: "password2025!",
     is_active: false,
   },
   // Add more automations here as needed
@@ -67,8 +73,30 @@ const AUTOMATIONS = [
   // }
 ];
 
-export const seedDatabase = async () => {
+const dropDatabase = async () => {
   try {
+    const databasePath = process.env.DATABASE_URL || "./database.sqlite";
+    const fullPath = path.resolve(databasePath);
+
+    if (fs.existsSync(fullPath)) {
+      console.log("🗑️  Dropping existing database...");
+      fs.unlinkSync(fullPath);
+      console.log("✅ Database dropped successfully");
+    } else {
+      console.log("ℹ️  No existing database found");
+    }
+  } catch (error) {
+    console.error("❌ Error dropping database:", error);
+    throw error;
+  }
+};
+
+export const seedDatabase = async (fresh = false) => {
+  try {
+    if (fresh) {
+      await dropDatabase();
+    }
+
     // Initialize database first
     await initializeDatabase();
     const database = await getDatabase();
@@ -126,7 +154,7 @@ export const seedDatabase = async () => {
 
         // Insert the automation
         await database.run(
-          `INSERT INTO automations (name, description, user_id, target_class_name, target_class_time, weekday, run_time, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO automations (name, description, user_id, target_class_name, target_class_time, weekday, run_time, booking_username, booking_password, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             automationData.name,
             automationData.description,
@@ -135,6 +163,8 @@ export const seedDatabase = async () => {
             automationData.target_class_time,
             automationData.weekday,
             automationData.run_time,
+            automationData.booking_username,
+            automationData.booking_password,
             automationData.is_active ? 1 : 0,
           ]
         );
@@ -154,7 +184,8 @@ export const seedDatabase = async () => {
 
 // Run seeder if called directly
 if (import.meta.url === `file://${process.argv[1]}`) {
-  seedDatabase();
+  const fresh = process.argv.includes("--fresh");
+  seedDatabase(fresh);
 }
 
 export default seedDatabase;

@@ -47,6 +47,8 @@ async function createTestAutomation() {
       target_class_time: "06:30",
       weekday: 2, // Tuesday
       run_time: "06:00",
+      booking_username: "st_hattenberger@hotmail.com",
+      booking_password: "password2025!",
     };
 
     const createResponse = await fetch(

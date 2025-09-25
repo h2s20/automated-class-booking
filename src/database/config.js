@@ -79,6 +79,8 @@ export const initializeDatabase = async () => {
       target_class_time TEXT NOT NULL,
       weekday INTEGER NOT NULL CHECK (weekday >= 0 AND weekday <= 6),
       run_time TEXT NOT NULL,
+      booking_username TEXT NOT NULL,
+      booking_password TEXT NOT NULL,
       is_active BOOLEAN DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,

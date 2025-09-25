@@ -178,6 +178,35 @@ const Dashboard = () => {
     }
   };
 
+  const handleExecuteAutomation = async (id) => {
+    try {
+      console.log(`🚀 Executing automation ${id}...`);
+      const response = await fetch(`/api/automations/${id}/execute`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+      console.log("📊 Execution response:", data);
+
+      if (data.success) {
+        alert(
+          `✅ Automation executed successfully!\nExecution ID: ${data.executionId}`
+        );
+        // Refresh executions to show the new execution
+        fetchExecutions();
+      } else {
+        alert(`❌ Automation execution failed: ${data.error}`);
+      }
+    } catch (error) {
+      console.error("❌ Error executing automation:", error);
+      alert(`❌ Error executing automation: ${error.message}`);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
@@ -274,6 +303,7 @@ const Dashboard = () => {
                 onEdit={handleEditAutomation}
                 onDelete={handleDeleteAutomation}
                 onToggle={handleToggleAutomation}
+                onExecute={handleExecuteAutomation}
               />
             </div>
           )}

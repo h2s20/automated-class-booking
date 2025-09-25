@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { AuthService } from "../services/auth.js";
 import { AutomationService } from "../services/automation.js";
+import { PuppeteerExecutor } from "../services/puppeteer-executor.js";
 import { seedDatabase } from "../database/seeder.js";
 import { getDatabase } from "../database/config.js";
 
@@ -249,6 +250,50 @@ app.get("/api/executions", authenticateToken, async (req, res) => {
     });
   }
 });
+
+// Execute automation endpoint
+app.post(
+  "/api/automations/:id/execute",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const automationId = req.params.id;
+      const userId = req.user.id;
+
+      console.log(
+        `Manual execution requested for automation ${automationId} by user ${userId}`
+      );
+
+      // Execute the automation
+      const result = await PuppeteerExecutor.executeAutomation(
+        automationId,
+        userId
+      );
+
+      if (result.success) {
+        res.json({
+          success: true,
+          message: result.message,
+          executionId: result.executionId,
+          metadata: result.metadata,
+        });
+      } else {
+        res.status(500).json({
+          success: false,
+          error: result.error,
+          executionId: result.executionId,
+        });
+      }
+    } catch (error) {
+      console.error("Execute automation error:", error);
+      res.status(500).json({
+        success: false,
+        error: "Internal server error",
+        message: error.message,
+      });
+    }
+  }
+);
 
 // Classes endpoint - requires authentication
 app.get("/api/classes", authenticateToken, async (req, res) => {

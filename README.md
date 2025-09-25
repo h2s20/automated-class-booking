@@ -44,6 +44,8 @@ A modern web application for automated class booking management, built with Reac
 
 ## 🚀 Development
 
+### Option 1: Local Development (Recommended for development)
+
 Start the development server:
 
 ```bash
@@ -52,12 +54,46 @@ npm run dev
 
 The application will be available at `http://localhost:3000`
 
+### Option 2: Docker Development (Recommended for production-like testing)
+
+If you're having issues with system dependencies (especially on WSL2), use Docker:
+
+```bash
+# Start the API in Docker
+docker-compose up --build -d
+
+# Start the frontend locally (connects to Docker API)
+npm run dev
+```
+
+**Access Points:**
+
+- **Frontend**: http://localhost:3000 (local)
+- **API**: http://localhost:8080 (Docker)
+- **Health Check**: http://localhost:8080/api/health
+
+**Docker Benefits:**
+
+- ✅ All system dependencies pre-installed
+- ✅ Google Chrome pre-installed and configured
+- ✅ Puppeteer optimized for containerized environment
+- ✅ No WSL2 dependency issues
+- ✅ Consistent environment across different systems
+- ✅ Frontend runs locally (no permission issues)
+- ✅ API runs in Docker (all dependencies available)
+
 ## 🌱 Database Seeding
 
 Before running the application, you need to seed the database with initial data:
 
 ```bash
 npm run seed
+```
+
+For a completely fresh start (drops existing database):
+
+```bash
+npm run seed:fresh
 ```
 
 This will create the database tables and populate them with:
@@ -139,6 +175,14 @@ Create a test automation to verify the system works:
 node create-test-automation.js
 ```
 
+### **Fix Database Permissions**
+
+If you get "SQLITE_READONLY" errors when deleting automations:
+
+```bash
+node fix-database-permissions.js
+```
+
 ### **Common Issues & Solutions**
 
 1. **Empty automations list**: Run `npm run seed` to create sample automations for development
@@ -146,6 +190,8 @@ node create-test-automation.js
 3. **Database not found**: Run `npm run seed` to create and populate database
 4. **Authentication errors**: Verify JWT tokens are being sent correctly
 5. **Frontend shows no data**: Check browser console for detailed logging (🔍, 📡, 📋, ✅, ❌)
+6. **SQLITE_READONLY errors**: Run `node fix-database-permissions.js` to fix database permissions
+7. **Cannot delete automations**: Check database permissions or try `npm run seed:fresh`
 
 ## 📝 Available Scripts
 
@@ -153,8 +199,103 @@ node create-test-automation.js
 - `npm run dev:api` - Start API server only
 - `npm run dev:full` - Start both frontend and API servers
 - `npm run seed` - Seed database with initial data
+- `npm run seed:fresh` - Drop database and seed fresh data
 - `npm run build` - Build for production
 - `npm run preview` - Preview production build
+
+## 🐳 Docker Setup
+
+### Quick Start with Docker
+
+1. **Start the application:**
+
+   ```bash
+   docker-compose up --build -d
+   ```
+
+2. **Check if it's running:**
+
+   ```bash
+   docker-compose ps
+   ```
+
+3. **View logs:**
+
+   ```bash
+   docker-compose logs -f
+   ```
+
+4. **Access the application:**
+   - **Frontend**: http://localhost:8081
+   - **API**: http://localhost:8080
+   - **Health Check**: http://localhost:8080/api/health
+
+### Docker Commands
+
+```bash
+# Start the application
+docker-compose up -d
+
+# Start with fresh build
+docker-compose up --build -d
+
+# View logs
+docker-compose logs -f
+
+# View logs for specific service
+docker-compose logs -f app
+
+# Stop the application
+docker-compose down
+
+# Stop and remove volumes
+docker-compose down -v
+
+# Rebuild from scratch
+docker-compose down --rmi all
+docker-compose up --build -d
+```
+
+### Docker Features
+
+- ✅ **All system dependencies pre-installed** (no more `libnspr4.so` errors)
+- ✅ **Google Chrome pre-installed and configured**
+- ✅ **Puppeteer optimized for containerized environment**
+- ✅ **Non-root user for security**
+- ✅ **Volume mounting for development**
+- ✅ **Database persistence**
+- ✅ **Screenshot debugging enabled**
+
+### Troubleshooting Docker
+
+**If you get port conflicts:**
+
+```bash
+# Check what's using the ports
+ss -tulpn | grep -E ":(8080|8081)"
+
+# Kill processes using those ports
+sudo lsof -ti:8080 | xargs kill -9
+sudo lsof -ti:8081 | xargs kill -9
+```
+
+**If you get permission errors:**
+
+```bash
+# Fix file permissions
+sudo chown -R $USER:$USER .
+```
+
+**If the container won't start:**
+
+```bash
+# Check Docker logs
+docker-compose logs
+
+# Rebuild from scratch
+docker-compose down --rmi all
+docker-compose up --build -d
+```
 
 ## 🤖 Browser Automation
 

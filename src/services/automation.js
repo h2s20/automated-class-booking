@@ -4,15 +4,34 @@ export class AutomationService {
   static async createAutomation(userId, automationData) {
     try {
       const database = await getDatabase();
-      
-      const { name, description, target_class_name, target_class_time, weekday, run_time } = automationData;
-      
+
+      const {
+        name,
+        description,
+        target_class_name,
+        target_class_time,
+        weekday,
+        run_time,
+        booking_username,
+        booking_password,
+      } = automationData;
+
       const result = await database.run(
-        `INSERT INTO automations (name, description, user_id, target_class_name, target_class_time, weekday, run_time) 
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [name, description, userId, target_class_name, target_class_time, weekday, run_time]
+        `INSERT INTO automations (name, description, user_id, target_class_name, target_class_time, weekday, run_time, booking_username, booking_password) 
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          name,
+          description,
+          userId,
+          target_class_name,
+          target_class_time,
+          weekday,
+          run_time,
+          booking_username,
+          booking_password,
+        ]
       );
-      
+
       return {
         success: true,
         automation: {
@@ -23,13 +42,15 @@ export class AutomationService {
           target_class_time,
           weekday,
           run_time,
-          is_active: true
-        }
+          booking_username,
+          booking_password,
+          is_active: true,
+        },
       };
     } catch (error) {
       return {
         success: false,
-        error: error.message
+        error: error.message,
       };
     }
   }
@@ -37,20 +58,20 @@ export class AutomationService {
   static async getAutomations(userId) {
     try {
       const database = await getDatabase();
-      
+
       const automations = await database.all(
         `SELECT * FROM automations WHERE user_id = ? ORDER BY created_at DESC`,
         [userId]
       );
-      
+
       return {
         success: true,
-        automations
+        automations,
       };
     } catch (error) {
       return {
         success: false,
-        error: error.message
+        error: error.message,
       };
     }
   }
@@ -58,49 +79,51 @@ export class AutomationService {
   static async updateAutomation(userId, automationId, updateData) {
     try {
       const database = await getDatabase();
-      
+
       // Check if automation belongs to user
       const automation = await database.get(
         `SELECT id FROM automations WHERE id = ? AND user_id = ?`,
         [automationId, userId]
       );
-      
+
       if (!automation) {
         return {
           success: false,
-          error: "Automation not found"
+          error: "Automation not found",
         };
       }
-      
+
       const fields = [];
       const values = [];
-      
-      Object.keys(updateData).forEach(key => {
+
+      Object.keys(updateData).forEach((key) => {
         if (updateData[key] !== undefined) {
           fields.push(`${key} = ?`);
           values.push(updateData[key]);
         }
       });
-      
+
       if (fields.length === 0) {
         return {
           success: false,
-          error: "No fields to update"
+          error: "No fields to update",
         };
       }
-      
+
       values.push(automationId);
-      
+
       await database.run(
-        `UPDATE automations SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        `UPDATE automations SET ${fields.join(
+          ", "
+        )}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
         values
       );
-      
+
       return { success: true };
     } catch (error) {
       return {
         success: false,
-        error: error.message
+        error: error.message,
       };
     }
   }
@@ -108,24 +131,38 @@ export class AutomationService {
   static async deleteAutomation(userId, automationId) {
     try {
       const database = await getDatabase();
-      
+
       const result = await database.run(
         `DELETE FROM automations WHERE id = ? AND user_id = ?`,
         [automationId, userId]
       );
-      
+
       if (result.changes === 0) {
         return {
           success: false,
-          error: "Automation not found"
+          error: "Automation not found",
         };
       }
-      
+
       return { success: true };
     } catch (error) {
+      let errorMessage = error.message;
+
+      // Provide more helpful error messages for common issues
+      if (error.message.includes("SQLITE_READONLY")) {
+        errorMessage =
+          "Database is read-only. Please run 'node fix-database-permissions.js' to fix permissions, or try 'npm run seed:fresh' for a fresh start.";
+      } else if (error.message.includes("SQLITE_BUSY")) {
+        errorMessage =
+          "Database is locked by another process. Please try again in a moment.";
+      } else if (error.message.includes("SQLITE_CORRUPT")) {
+        errorMessage =
+          "Database is corrupted. Please run 'npm run seed:fresh' to recreate the database.";
+      }
+
       return {
         success: false,
-        error: error.message
+        error: errorMessage,
       };
     }
   }
@@ -133,64 +170,69 @@ export class AutomationService {
   static async createExecution(automationId, metadata = {}) {
     try {
       const database = await getDatabase();
-      
+
       const result = await database.run(
         `INSERT INTO executions (automation_id, status, metadata) VALUES (?, 'pending', ?)`,
         [automationId, JSON.stringify(metadata)]
       );
-      
+
       return {
         success: true,
         execution: {
           id: result.lastID,
           automation_id: automationId,
-          status: 'pending',
-          metadata
-        }
+          status: "pending",
+          metadata,
+        },
       };
     } catch (error) {
       return {
         success: false,
-        error: error.message
+        error: error.message,
       };
     }
   }
 
-  static async updateExecution(executionId, status, metadata = null, errorMessage = null) {
+  static async updateExecution(
+    executionId,
+    status,
+    metadata = null,
+    errorMessage = null
+  ) {
     try {
       const database = await getDatabase();
-      
-      const updates = ['status = ?'];
+
+      const updates = ["status = ?"];
       const values = [status];
-      
-      if (status === 'running') {
-        updates.push('started_at = CURRENT_TIMESTAMP');
-      } else if (status === 'success' || status === 'failed') {
-        updates.push('completed_at = CURRENT_TIMESTAMP');
+
+      if (status === "running") {
+        updates.push("started_at = CURRENT_TIMESTAMP");
+      } else if (status === "success" || status === "failed") {
+        updates.push("completed_at = CURRENT_TIMESTAMP");
       }
-      
+
       if (metadata) {
-        updates.push('metadata = ?');
+        updates.push("metadata = ?");
         values.push(JSON.stringify(metadata));
       }
-      
+
       if (errorMessage) {
-        updates.push('error_message = ?');
+        updates.push("error_message = ?");
         values.push(errorMessage);
       }
-      
+
       values.push(executionId);
-      
+
       await database.run(
-        `UPDATE executions SET ${updates.join(', ')} WHERE id = ?`,
+        `UPDATE executions SET ${updates.join(", ")} WHERE id = ?`,
         values
       );
-      
+
       return { success: true };
     } catch (error) {
       return {
         success: false,
-        error: error.message
+        error: error.message,
       };
     }
   }
@@ -198,7 +240,7 @@ export class AutomationService {
   static async getExecutions(userId, limit = 50) {
     try {
       const database = await getDatabase();
-      
+
       const executions = await database.all(
         `SELECT e.*, a.name as automation_name, a.target_class_name 
          FROM executions e 
@@ -208,9 +250,9 @@ export class AutomationService {
          LIMIT ?`,
         [userId, limit]
       );
-      
+
       // Parse metadata JSON
-      executions.forEach(execution => {
+      executions.forEach((execution) => {
         if (execution.metadata) {
           try {
             execution.metadata = JSON.parse(execution.metadata);
@@ -219,15 +261,15 @@ export class AutomationService {
           }
         }
       });
-      
+
       return {
         success: true,
-        executions
+        executions,
       };
     } catch (error) {
       return {
         success: false,
-        error: error.message
+        error: error.message,
       };
     }
   }

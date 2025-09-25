@@ -11,6 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "seed": "node src/database/seeder.js",
+    "seed:fresh": "node src/database/seeder.js --fresh",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
