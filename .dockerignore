@@ -15,3 +15,4 @@ docker-compose.yml
 *.jpeg
 *.gif
 *.log
+assets/screenshots

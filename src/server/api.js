@@ -311,6 +311,57 @@ app.get("/api/classes", authenticateToken, async (req, res) => {
   }
 });
 
+// Serve screenshots
+app.get(/^\/api\/screenshots\/(.+)$/, async (req, res) => {
+  try {
+    const filename = req.params[0];
+    const path = await import("path");
+    const fs = await import("fs");
+
+    console.log("Screenshot request:", filename);
+
+    // Security check - only allow specific image files with execution folders
+    if (
+      !/^execution-\d+\/[a-zA-Z0-9._-]+\.(png|jpg|jpeg|gif)$/.test(filename)
+    ) {
+      console.log("Invalid filename format:", filename);
+      return res.status(400).json({ error: "Invalid filename format" });
+    }
+
+    const screenshotPath = path.default.join(
+      process.cwd(),
+      "assets",
+      "screenshots",
+      filename
+    );
+
+    console.log("Screenshot path:", screenshotPath);
+    console.log("File exists:", fs.default.existsSync(screenshotPath));
+
+    // Check if file exists
+    if (!fs.default.existsSync(screenshotPath)) {
+      console.log("Screenshot not found:", screenshotPath);
+      return res.status(404).json({ error: "Screenshot not found" });
+    }
+
+    // Set appropriate headers
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "public, max-age=3600"); // Cache for 1 hour
+
+    // Stream the file
+    const fileStream = fs.default.createReadStream(screenshotPath);
+    fileStream.pipe(res);
+
+    fileStream.on("error", (err) => {
+      console.error("Error serving screenshot:", err);
+      res.status(500).json({ error: "Error serving screenshot" });
+    });
+  } catch (error) {
+    console.error("Screenshot endpoint error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // Health check
 app.get("/api/health", (req, res) => {
   res.json({ status: "OK", timestamp: new Date().toISOString() });

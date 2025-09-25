@@ -160,3 +160,10 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+
+# Screenshots and execution assets
+assets/screenshots/
+*.png
+*.jpg
+*.jpeg
+*.gif

@@ -217,16 +217,101 @@ const ExecutionList = ({ executions }) => {
                     </div>
                   )}
 
+                  {/* Display Screenshots */}
                   {execution.metadata &&
-                    Object.keys(execution.metadata).length > 0 && (
-                      <div>
+                    execution.metadata.screenshots &&
+                    execution.metadata.screenshots.length > 0 && (
+                      <div className="mt-4">
                         <h4 className="text-sm font-medium text-gray-800 mb-2">
-                          Metadata:
+                          Screenshots:
                         </h4>
-                        <div className="bg-gray-50 border border-gray-200 rounded-md p-3">
-                          <pre className="text-sm text-gray-700 whitespace-pre-wrap">
-                            {JSON.stringify(execution.metadata, null, 2)}
-                          </pre>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {execution.metadata.screenshots.map(
+                            (screenshot, index) => (
+                              <div
+                                key={index}
+                                className="border border-gray-200 rounded-md p-3"
+                              >
+                                <h5 className="text-xs font-medium text-gray-600 mb-2">
+                                  {screenshot}
+                                </h5>
+                                <div className="relative">
+                                  <img
+                                    src={`/api/screenshots/${screenshot}`}
+                                    alt={`Execution screenshot ${index + 1}`}
+                                    className="w-full h-auto rounded border"
+                                    onError={(e) => {
+                                      e.target.style.display = "none";
+                                      e.target.nextSibling.style.display =
+                                        "block";
+                                    }}
+                                  />
+                                  <div
+                                    className="hidden bg-gray-100 border border-gray-300 rounded p-4 text-center text-gray-500"
+                                    style={{ display: "none" }}
+                                  >
+                                    <p className="text-sm">
+                                      Screenshot not available
+                                    </p>
+                                    <p className="text-xs text-gray-400 mt-1">
+                                      {screenshot}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                  {/* Display Execution Steps */}
+                  {execution.metadata &&
+                    execution.metadata.steps &&
+                    execution.metadata.steps.length > 0 && (
+                      <div className="mt-4">
+                        <h4 className="text-sm font-medium text-gray-800 mb-2">
+                          Execution Steps:
+                        </h4>
+                        <div className="bg-gray-50 border border-gray-200 rounded-md p-3 max-h-64 overflow-y-auto">
+                          <div className="space-y-2">
+                            {execution.metadata.steps.map((step, index) => (
+                              <div
+                                key={index}
+                                className="flex items-start space-x-3"
+                              >
+                                <div className="flex-shrink-0">
+                                  <div className="w-6 h-6 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-medium">
+                                    {index + 1}
+                                  </div>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center space-x-2">
+                                    <p className="text-sm font-medium text-gray-900">
+                                      {step.step}
+                                    </p>
+                                    <span className="text-xs text-gray-500">
+                                      {new Date(
+                                        step.timestamp
+                                      ).toLocaleTimeString()}
+                                    </span>
+                                  </div>
+                                  {step.details &&
+                                    Object.keys(step.details).length > 0 && (
+                                      <div className="mt-1">
+                                        <pre className="text-xs text-gray-600 bg-white p-2 rounded border">
+                                          {JSON.stringify(
+                                            step.details,
+                                            null,
+                                            2
+                                          )}
+                                        </pre>
+                                      </div>
+                                    )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       </div>
                     )}

@@ -8,6 +8,7 @@ services:
       - .:/app
       - node_modules:/app/node_modules
       - ./database.sqlite:/app/database.sqlite
+      - ./assets:/app/assets
     # Fix permissions for development
     user: "1000:1000"
     environment:
@@ -15,7 +16,7 @@ services:
       - PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false
       - PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
     working_dir: /app
-    command: npm run dev:full
+    command: npm run dev:api
     restart: unless-stopped
     # Add security options for Chrome
     security_opt:

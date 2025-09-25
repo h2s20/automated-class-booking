@@ -2,7 +2,6 @@ import puppeteer from "puppeteer-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import AdblockerPlugin from "puppeteer-extra-plugin-adblocker";
 import AnonymizeUAPlugin from "puppeteer-extra-plugin-anonymize-ua";
-import BlockResourcesPlugin from "puppeteer-extra-plugin-block-resources";
 import UserDataDirPlugin from "puppeteer-extra-plugin-user-data-dir";
 import { AutomationService } from "./automation.js";
 
@@ -15,22 +14,6 @@ puppeteer.use(AdblockerPlugin({ blockTrackers: true }));
 // Anonymize user agent
 puppeteer.use(AnonymizeUAPlugin());
 
-// Block unnecessary resources
-puppeteer.use(
-  BlockResourcesPlugin({
-    blockedTypes: [
-      "image",
-      "media",
-      "font",
-      "texttrack",
-      "object",
-      "beacon",
-      "csp_report",
-      "imageset",
-    ],
-  })
-);
-
 // Use user data directory for session persistence
 puppeteer.use(UserDataDirPlugin());
 
@@ -38,14 +21,29 @@ export class PuppeteerExecutor {
   static async executeAutomation(automationId, userId) {
     let browser = null;
     let executionId = null;
+    const executionLog = [];
+    const startTime = new Date().toISOString();
+
+    const logStep = (step, details = {}) => {
+      const timestamp = new Date().toISOString();
+      const logEntry = {
+        timestamp,
+        step,
+        details,
+      };
+      executionLog.push(logEntry);
+      console.log(`[${timestamp}] ${step}:`, details);
+    };
 
     try {
       // Create execution record
+      logStep("Creating execution record", { automationId, userId });
       const executionResult = await AutomationService.createExecution(
         automationId,
         {
           triggered_by: "manual",
-          triggered_at: new Date().toISOString(),
+          triggered_at: startTime,
+          steps: executionLog,
         }
       );
 
@@ -56,9 +54,12 @@ export class PuppeteerExecutor {
       }
 
       executionId = executionResult.execution.id;
+      logStep("Execution record created", { executionId });
 
       // Update execution status to running
-      await AutomationService.updateExecution(executionId, "running");
+      await AutomationService.updateExecution(executionId, "running", {
+        steps: executionLog,
+      });
 
       // Get automation details
       const database = await import("../database/config.js").then((m) =>
@@ -73,9 +74,14 @@ export class PuppeteerExecutor {
         throw new Error("Automation not found or access denied");
       }
 
-      console.log(`Starting automation execution for: ${automation.name}`);
+      logStep("Automation details retrieved", {
+        name: automation.name,
+        target_class: automation.target_class_name,
+        username: automation.booking_username,
+      });
 
-      // Launch browser with Docker-optimized settings
+      // Launch browser with stealth configuration
+      logStep("Launching browser", { headless: true });
       browser = await puppeteer.launch({
         headless: true,
         args: [
@@ -105,30 +111,51 @@ export class PuppeteerExecutor {
       });
 
       const page = await browser.newPage();
-
-      // Set viewport
       await page.setViewport({ width: 1366, height: 768 });
+      logStep("Browser launched successfully", { viewport: "1366x768" });
 
       // Navigate to login page
       const loginUrl =
         "https://cityofsydneyleisure.perfectmind.com/38044/MemberRegistration/MemberSignIn";
-      console.log("Navigating to login page...");
+      logStep("Navigating to login page", { url: loginUrl });
       await page.goto(loginUrl, { waitUntil: "networkidle2", timeout: 30000 });
 
-      // Take a screenshot for debugging
-      await page.screenshot({ path: "login-page.png", fullPage: true });
-      console.log("Screenshot saved as login-page.png");
+      // Create execution-specific folder for screenshots
+      const fs = await import("fs");
+      const path = await import("path");
+      const screenshotsDir = path.default.join(
+        "assets",
+        "screenshots",
+        `execution-${executionId}`
+      );
+
+      // Ensure the directory exists
+      if (!fs.default.existsSync(screenshotsDir)) {
+        fs.default.mkdirSync(screenshotsDir, { recursive: true });
+      }
+
+      const loginScreenshotPath = path.default.join(
+        screenshotsDir,
+        "login-page.png"
+      );
+      await page.screenshot({ path: loginScreenshotPath, fullPage: true });
+      logStep("Screenshot captured", {
+        filename: "login-page.png",
+        path: loginScreenshotPath,
+      });
 
       // Wait a bit for the page to fully load
-      await page.waitForTimeout(3000);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
 
       // Get page title and URL for debugging
       const pageTitle = await page.title();
       const currentUrl = page.url();
-      console.log("Page title:", pageTitle);
-      console.log("Current URL:", currentUrl);
+      logStep("Page loaded", {
+        title: pageTitle,
+        url: currentUrl,
+      });
 
-      // Try multiple selectors for email/username field
+      // Find email input field with multiple selectors
       const emailSelectors = [
         'input[type="email"]',
         'input[name="email"]',
@@ -146,11 +173,12 @@ export class PuppeteerExecutor {
       ];
 
       let emailInput = null;
+      let emailSelector = null;
       for (const selector of emailSelectors) {
         try {
           emailInput = await page.$(selector);
           if (emailInput) {
-            console.log(`Found email field with selector: ${selector}`);
+            emailSelector = selector;
             break;
           }
         } catch (e) {
@@ -159,7 +187,7 @@ export class PuppeteerExecutor {
       }
 
       if (!emailInput) {
-        // Log all input fields on the page for debugging
+        // Fallback: try to find any text input
         const allInputs = await page.$$eval("input", (inputs) =>
           inputs.map((input) => ({
             type: input.type,
@@ -169,24 +197,23 @@ export class PuppeteerExecutor {
             className: input.className,
           }))
         );
-        console.log("All input fields found:", allInputs);
+        logStep("Email input not found with standard selectors", {
+          availableInputs: allInputs,
+        });
 
-        // Try to find any text input that could be for username/email
         const textInputs = await page.$$('input[type="text"]');
         if (textInputs.length > 0) {
-          console.log("Trying first text input as email field...");
           emailInput = textInputs[0];
+          emailSelector = "first text input (fallback)";
+          logStep("Using fallback email input", { selector: emailSelector });
         } else {
           throw new Error("Email input field not found");
         }
+      } else {
+        logStep("Email input found", { selector: emailSelector });
       }
 
-      // Clear and fill email field
-      console.log("Filling in login credentials...");
-      await emailInput.click({ clickCount: 3 }); // Select all text
-      await emailInput.type(automation.booking_username);
-
-      // Try multiple selectors for password field
+      // Find password input field with multiple selectors
       const passwordSelectors = [
         'input[type="password"]',
         'input[name="password"]',
@@ -196,11 +223,12 @@ export class PuppeteerExecutor {
       ];
 
       let passwordInput = null;
+      let passwordSelector = null;
       for (const selector of passwordSelectors) {
         try {
           passwordInput = await page.$(selector);
           if (passwordInput) {
-            console.log(`Found password field with selector: ${selector}`);
+            passwordSelector = selector;
             break;
           }
         } catch (e) {
@@ -209,27 +237,28 @@ export class PuppeteerExecutor {
       }
 
       if (!passwordInput) {
-        // Try to find any input that's not the email field
+        // Fallback: try to find any input that's not the email input
         const allInputs = await page.$$("input");
         const nonEmailInputs = allInputs.filter(async (input, index) => {
-          if (index === 0) return false; // Skip first input (email)
+          if (index === 0) return false; // Skip first input (likely email)
           const type = await page.evaluate((el) => el.type, input);
           return type !== "email" && type !== "text";
         });
 
         if (nonEmailInputs.length > 0) {
-          console.log("Trying second input as password field...");
           passwordInput = nonEmailInputs[0];
+          passwordSelector = "second input (fallback)";
+          logStep("Using fallback password input", {
+            selector: passwordSelector,
+          });
         } else {
           throw new Error("Password input field not found");
         }
+      } else {
+        logStep("Password input found", { selector: passwordSelector });
       }
 
-      // Clear and fill password field
-      await passwordInput.click({ clickCount: 3 }); // Select all text
-      await passwordInput.type(automation.booking_password);
-
-      // Try multiple selectors for login button
+      // Find login button with multiple selectors
       const buttonSelectors = [
         'button[type="submit"]',
         'input[type="submit"]',
@@ -244,11 +273,12 @@ export class PuppeteerExecutor {
       ];
 
       let loginButton = null;
+      let buttonSelector = null;
       for (const selector of buttonSelectors) {
         try {
           loginButton = await page.$(selector);
           if (loginButton) {
-            console.log(`Found login button with selector: ${selector}`);
+            buttonSelector = selector;
             break;
           }
         } catch (e) {
@@ -257,7 +287,7 @@ export class PuppeteerExecutor {
       }
 
       if (!loginButton) {
-        // Log all buttons on the page for debugging
+        // Fallback: try to find any button
         const allButtons = await page.$$eval(
           'button, input[type="submit"]',
           (buttons) =>
@@ -268,53 +298,83 @@ export class PuppeteerExecutor {
               id: button.id,
             }))
         );
-        console.log("All buttons found:", allButtons);
+        logStep("Login button not found with standard selectors", {
+          availableButtons: allButtons,
+        });
 
-        // Try to find any button that could be a submit button
         const allButtonsElements = await page.$$(
           'button, input[type="submit"]'
         );
         if (allButtonsElements.length > 0) {
-          console.log("Trying first button as login button...");
           loginButton = allButtonsElements[0];
+          buttonSelector = "first button (fallback)";
+          logStep("Using fallback login button", { selector: buttonSelector });
         } else {
           throw new Error("Login button not found");
         }
+      } else {
+        logStep("Login button found", { selector: buttonSelector });
       }
 
-      console.log("Submitting login form...");
+      // Fill in credentials
+      logStep("Filling in credentials", {
+        username: automation.booking_username,
+        passwordLength: automation.booking_password.length,
+      });
+
+      // Clear and fill email field
+      await emailInput.click({ clickCount: 3 }); // Select all text
+      await emailInput.type(automation.booking_username);
+
+      // Clear and fill password field
+      await passwordInput.click({ clickCount: 3 }); // Select all text
+      await passwordInput.type(automation.booking_password);
+
+      logStep("Credentials filled", { step: "form_filled" });
+
+      // Submit form
+      logStep("Submitting login form");
       await loginButton.click();
 
-      // Wait for navigation after login with better error handling
+      // Wait for navigation after login
       try {
         await page.waitForNavigation({
           waitUntil: "networkidle2",
           timeout: 30000,
         });
+        logStep("Navigation completed", { status: "success" });
       } catch (navError) {
-        console.log("Navigation timeout, checking current state...");
+        logStep("Navigation timeout", { error: navError.message });
       }
 
       // Take another screenshot after login attempt
-      await page.screenshot({ path: "after-login.png", fullPage: true });
-      console.log("Screenshot saved as after-login.png");
+      const afterLoginScreenshotPath = path.default.join(
+        screenshotsDir,
+        "after-login.png"
+      );
+      await page.screenshot({ path: afterLoginScreenshotPath, fullPage: true });
+      logStep("Post-login screenshot captured", {
+        filename: "after-login.png",
+        path: afterLoginScreenshotPath,
+      });
 
-      // Check if login was successful by looking for dashboard or error messages
+      // Check if login was successful
       const finalUrl = page.url();
       const finalPageTitle = await page.title();
-      console.log("Current URL after login:", finalUrl);
-      console.log("Page title after login:", finalPageTitle);
+      logStep("Post-login page analysis", {
+        url: finalUrl,
+        title: finalPageTitle,
+      });
 
-      // Look for common error indicators
+      // Check for error messages - only look for visible, relevant errors
       const errorSelectors = [
-        'div[class*="error"]',
-        'div[class*="alert"]',
-        'span[class*="error"]',
-        ".error-message",
-        ".alert-danger",
-        ".validation-error",
-        ".login-error",
-        '[role="alert"]',
+        'div[class*="error"]:not([style*="display: none"])',
+        'div[class*="alert"]:not([style*="display: none"])',
+        'span[class*="error"]:not([style*="display: none"])',
+        ".error-message:not([style*='display: none'])",
+        ".alert-danger:not([style*='display: none'])",
+        ".login-error:not([style*='display: none'])",
+        '[role="alert"]:not([style*="display: none"])',
       ];
 
       let loginError = null;
@@ -322,14 +382,31 @@ export class PuppeteerExecutor {
         try {
           const errorElement = await page.$(selector);
           if (errorElement) {
-            const errorText = await page.evaluate(
-              (el) => el.textContent,
-              errorElement
-            );
-            if (errorText && errorText.trim()) {
-              loginError = errorText.trim();
-              console.log(`Found error message: ${loginError}`);
-              break;
+            // Check if the element is actually visible
+            const isVisible = await page.evaluate((el) => {
+              const style = window.getComputedStyle(el);
+              return (
+                style.display !== "none" &&
+                style.visibility !== "hidden" &&
+                style.opacity !== "0" &&
+                el.offsetWidth > 0 &&
+                el.offsetHeight > 0
+              );
+            }, errorElement);
+
+            if (isVisible) {
+              const errorText = await page.evaluate(
+                (el) => el.textContent,
+                errorElement
+              );
+              if (errorText && errorText.trim()) {
+                loginError = errorText.trim();
+                logStep("Visible error message found", {
+                  error: loginError,
+                  selector,
+                });
+                break;
+              }
             }
           }
         } catch (e) {
@@ -341,13 +418,24 @@ export class PuppeteerExecutor {
         throw new Error(`Login failed: ${loginError}`);
       }
 
-      // If we're still on the login page, login likely failed
-      if (
+      // Check if login was successful by comparing URLs
+      const initialUrl =
+        "https://cityofsydneyleisure.perfectmind.com/38044/MemberRegistration/MemberSignIn";
+      const isStillOnLoginPage =
         finalUrl.includes("MemberSignIn") ||
         finalUrl.includes("login") ||
-        finalUrl.includes("signin")
-      ) {
-        // Check if there are any visible error messages we missed
+        finalUrl.includes("signin");
+
+      logStep("Login status check", {
+        initialUrl,
+        finalUrl,
+        isStillOnLoginPage,
+        urlChanged: finalUrl !== initialUrl,
+      });
+
+      if (isStillOnLoginPage) {
+        // We're still on the login page, so login likely failed
+        // Look for visible error messages on the page
         const visibleErrors = await page.$$eval("*", (elements) =>
           elements
             .filter((el) => {
@@ -374,34 +462,69 @@ export class PuppeteerExecutor {
         }
       }
 
-      console.log("Login successful!");
+      logStep("Login successful", {
+        finalUrl,
+        finalTitle: finalPageTitle,
+      });
 
-      // Update execution with success
-      await AutomationService.updateExecution(executionId, "success", {
+      const endTime = new Date().toISOString();
+      const executionMetadata = {
         login_successful: true,
         final_url: finalUrl,
-        execution_time: new Date().toISOString(),
-      });
+        final_title: finalPageTitle,
+        execution_time: endTime,
+        duration_seconds: Math.round(
+          (new Date(endTime) - new Date(startTime)) / 1000
+        ),
+        steps: executionLog,
+        screenshots: [
+          `execution-${executionId}/login-page.png`,
+          `execution-${executionId}/after-login.png`,
+        ],
+        form_elements: {
+          email_selector: emailSelector,
+          password_selector: passwordSelector,
+          button_selector: buttonSelector,
+        },
+      };
+
+      // Update execution with success
+      await AutomationService.updateExecution(
+        executionId,
+        "success",
+        executionMetadata
+      );
 
       return {
         success: true,
         message: "Automation executed successfully",
         executionId,
-        metadata: {
-          login_successful: true,
-          final_url: finalUrl,
-          execution_time: new Date().toISOString(),
-        },
+        metadata: executionMetadata,
       };
     } catch (error) {
       console.error("Automation execution failed:", error);
+
+      const endTime = new Date().toISOString();
+      const executionMetadata = {
+        login_successful: false,
+        error_message: error.message,
+        execution_time: endTime,
+        duration_seconds: Math.round(
+          (new Date(endTime) - new Date(startTime)) / 1000
+        ),
+        steps: executionLog,
+        screenshots: [
+          `execution-${executionId}/login-page.png`,
+          `execution-${executionId}/after-login.png`,
+        ],
+      };
 
       // Update execution with failure
       if (executionId) {
         await AutomationService.updateExecution(
           executionId,
           "failed",
-          null,
+          executionMetadata,
           error.message
         );
       }
@@ -410,14 +533,13 @@ export class PuppeteerExecutor {
         success: false,
         error: error.message,
         executionId,
+        metadata: executionMetadata,
       };
     } finally {
-      // Close browser
       if (browser) {
         await browser.close();
+        logStep("Browser closed");
       }
     }
   }
 }
-
-export default PuppeteerExecutor;
