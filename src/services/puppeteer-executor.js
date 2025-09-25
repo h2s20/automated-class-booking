@@ -38,7 +38,12 @@ export class PuppeteerExecutor {
     };
 
     // Helper function to take screenshots with error handling
-    const takeScreenshot = async (page, screenshotPath, filename, description) => {
+    const takeScreenshot = async (
+      page,
+      screenshotPath,
+      filename,
+      description
+    ) => {
       try {
         await page.screenshot({
           path: screenshotPath,
@@ -51,7 +56,7 @@ export class PuppeteerExecutor {
         capturedScreenshots.push({
           filename,
           path: screenshotPath,
-          description
+          description,
         });
         return { success: true, filename, path: screenshotPath };
       } catch (error) {
@@ -62,7 +67,7 @@ export class PuppeteerExecutor {
         failedScreenshots.push({
           filename,
           error: error.message,
-          description
+          description,
         });
         return { success: false, filename, error: error.message };
       }
@@ -171,7 +176,12 @@ export class PuppeteerExecutor {
         screenshotsDir,
         "login-page.png"
       );
-      await takeScreenshot(page, loginScreenshotPath, "login-page.png", "Login page");
+      await takeScreenshot(
+        page,
+        loginScreenshotPath,
+        "login-page.png",
+        "Login page"
+      );
 
       // Wait a bit for the page to fully load
       await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -381,7 +391,12 @@ export class PuppeteerExecutor {
         screenshotsDir,
         "after-login.png"
       );
-      await takeScreenshot(page, afterLoginScreenshotPath, "after-login.png", "After login");
+      await takeScreenshot(
+        page,
+        afterLoginScreenshotPath,
+        "after-login.png",
+        "After login"
+      );
 
       // Check if login was successful
       const finalUrl = page.url();
@@ -522,7 +537,9 @@ export class PuppeteerExecutor {
             const timeElement = row.querySelector(".anchor span");
             const locationElement = row.querySelector(".location-block span");
             const spotsElement = row.querySelector(".bm-spots-left-label span");
-            const bookButton = row.querySelector('input[type="button"][value="Book Now"], .bm-button, .bm-book-button');
+            const bookButton = row.querySelector(
+              'input[type="button"][value="Book Now"], .bm-button, .bm-book-button'
+            );
 
             return {
               classTitle: classTitleElement
@@ -570,9 +587,11 @@ export class PuppeteerExecutor {
             const spotsMatch = targetClassRow.spotsLeft.match(/(\d+)\s*spot/i);
             const spotsNumber = spotsMatch ? parseInt(spotsMatch[1]) : null;
 
-            if (spotsNumber === 0 ||
-                targetClassRow.spotsLeft.toLowerCase().includes("no spots") ||
-                targetClassRow.spotsLeft.toLowerCase().includes("full")) {
+            if (
+              spotsNumber === 0 ||
+              targetClassRow.spotsLeft.toLowerCase().includes("no spots") ||
+              targetClassRow.spotsLeft.toLowerCase().includes("full")
+            ) {
               logStep("Class found but no spots available", {
                 spotsLeft: targetClassRow.spotsLeft,
               });
@@ -727,10 +746,7 @@ export class PuppeteerExecutor {
           const rows = document.querySelectorAll("tr.bm-class-row");
           for (const row of rows) {
             const titleElement = row.querySelector(".bm-event-description");
-            if (
-              titleElement &&
-              titleElement.textContent.trim() === className
-            ) {
+            if (titleElement && titleElement.textContent.trim() === className) {
               // Find the Book Now button in this row
               const button = row.querySelector('input[value="Book Now"]');
               if (button) {
@@ -761,13 +777,18 @@ export class PuppeteerExecutor {
           screenshotsDir,
           "booking-details-page.png"
         );
-        await takeScreenshot(page, bookingPageScreenshotPath, "booking-details-page.png", "Booking details page");
+        await takeScreenshot(
+          page,
+          bookingPageScreenshotPath,
+          "booking-details-page.png",
+          "Booking details page"
+        );
 
         // Now click the Book Now button on the booking page
         logStep("Looking for Book Now button on booking details page");
 
         // Wait for the page to fully load
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
 
         // Try multiple selectors for the Book Now button
         const bookingPageButtonSelectors = [
@@ -775,7 +796,7 @@ export class PuppeteerExecutor {
           'button:contains("Book Now")',
           '.bm-button:contains("Book Now")',
           'input[type="button"][value="Book Now"]',
-          'input[type="submit"][value="Book Now"]'
+          'input[type="submit"][value="Book Now"]',
         ];
 
         let finalBookButtonClicked = false;
@@ -783,7 +804,7 @@ export class PuppeteerExecutor {
           try {
             const button = await page.$(selector);
             if (button) {
-              await page.evaluate(el => el.click(), button);
+              await page.evaluate((el) => el.click(), button);
               finalBookButtonClicked = true;
               logStep("Final Book Now button clicked", { selector });
               break;
@@ -796,10 +817,15 @@ export class PuppeteerExecutor {
         if (!finalBookButtonClicked) {
           // Fallback: try to find any button with "Book Now" text
           finalBookButtonClicked = await page.evaluate(() => {
-            const buttons = Array.from(document.querySelectorAll('input[type="button"], input[type="submit"], button'));
-            const bookButton = buttons.find(btn =>
-              btn.value?.toLowerCase().includes('book') ||
-              btn.textContent?.toLowerCase().includes('book')
+            const buttons = Array.from(
+              document.querySelectorAll(
+                'input[type="button"], input[type="submit"], button'
+              )
+            );
+            const bookButton = buttons.find(
+              (btn) =>
+                btn.value?.toLowerCase().includes("book") ||
+                btn.textContent?.toLowerCase().includes("book")
             );
             if (bookButton) {
               bookButton.click();
@@ -815,18 +841,24 @@ export class PuppeteerExecutor {
 
         if (finalBookButtonClicked) {
           // Wait for the final page to load
-          await new Promise(resolve => setTimeout(resolve, 3000));
+          await new Promise((resolve) => setTimeout(resolve, 3000));
 
           // Take screenshot of the final booking confirmation page
           const finalBookingScreenshotPath = path.default.join(
             screenshotsDir,
             "booking-confirmation-page.png"
           );
-          await takeScreenshot(page, finalBookingScreenshotPath, "booking-confirmation-page.png", "Final booking confirmation page");
+          await takeScreenshot(
+            page,
+            finalBookingScreenshotPath,
+            "booking-confirmation-page.png",
+            "Final booking confirmation page"
+          );
         } else {
-          logStep("Warning: Could not find final Book Now button on booking details page");
+          logStep(
+            "Warning: Could not find final Book Now button on booking details page"
+          );
         }
-
       } catch (error) {
         logStep("Error during booking process", { error: error.message });
         throw error;
@@ -837,7 +869,12 @@ export class PuppeteerExecutor {
         screenshotsDir,
         "class-booking-page.png"
       );
-      await takeScreenshot(page, classBookingScreenshotPath, "class-booking-page.png", "Class booking page");
+      await takeScreenshot(
+        page,
+        classBookingScreenshotPath,
+        "class-booking-page.png",
+        "Class booking page"
+      );
 
       const endTime = new Date().toISOString();
       // Get final page info after class booking navigation
@@ -862,14 +899,14 @@ export class PuppeteerExecutor {
           (new Date(endTime) - new Date(startTime)) / 1000
         ),
         steps: executionLog,
-        screenshots_captured: capturedScreenshots.map(s => ({
-          filename: `execution-${executionId}/${s.filename}`,
-          description: s.description
-        })),
-        screenshots_failed: failedScreenshots.map(s => ({
+        screenshots_captured: capturedScreenshots.map((s) => ({
           filename: `execution-${executionId}/${s.filename}`,
           description: s.description,
-          error: s.error
+        })),
+        screenshots_failed: failedScreenshots.map((s) => ({
+          filename: `execution-${executionId}/${s.filename}`,
+          description: s.description,
+          error: s.error,
         })),
         screenshots_attempted: [
           `execution-${executionId}/login-page.png`,
@@ -917,14 +954,14 @@ export class PuppeteerExecutor {
           (new Date(endTime) - new Date(startTime)) / 1000
         ),
         steps: executionLog,
-        screenshots_captured: capturedScreenshots.map(s => ({
-          filename: `execution-${executionId}/${s.filename}`,
-          description: s.description
-        })),
-        screenshots_failed: failedScreenshots.map(s => ({
+        screenshots_captured: capturedScreenshots.map((s) => ({
           filename: `execution-${executionId}/${s.filename}`,
           description: s.description,
-          error: s.error
+        })),
+        screenshots_failed: failedScreenshots.map((s) => ({
+          filename: `execution-${executionId}/${s.filename}`,
+          description: s.description,
+          error: s.error,
         })),
         screenshots_attempted: [
           `execution-${executionId}/login-page.png`,
