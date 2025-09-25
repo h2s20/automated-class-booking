@@ -207,7 +207,7 @@ export class AutomationService {
 
       if (status === "running") {
         updates.push("started_at = CURRENT_TIMESTAMP");
-      } else if (status === "success" || status === "failed") {
+      } else if (status === "success" || status === "failed" || status === "try_again_later") {
         updates.push("completed_at = CURRENT_TIMESTAMP");
       }
 

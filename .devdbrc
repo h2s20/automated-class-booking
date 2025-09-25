@@ -1,0 +1,6 @@
+[
+  {
+    "type": "sqlite",
+    "path": "/home/stefan/workspace/automated-class-booking/database.sqlite"
+  }
+]

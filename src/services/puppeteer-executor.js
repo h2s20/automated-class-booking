@@ -94,10 +94,8 @@ export class PuppeteerExecutor {
       executionId = executionResult.execution.id;
       logStep("Execution record created", { executionId });
 
-      // Update execution status to running
-      await AutomationService.updateExecution(executionId, "running", {
-        steps: executionLog,
-      });
+      // Update execution status to running (don't send steps yet, they're incomplete)
+      await AutomationService.updateExecution(executionId, "running");
 
       // Get automation details
       const database = await import("../database/config.js").then((m) =>
@@ -790,8 +788,11 @@ export class PuppeteerExecutor {
         // Wait for the page to fully load
         await new Promise((resolve) => setTimeout(resolve, 2000));
 
-        // Try multiple selectors for the Book Now button
+        // Try multiple selectors for the Book Now button, including the specific #bookEventButton
         const bookingPageButtonSelectors = [
+          '#bookEventButton',
+          'a.bm-book-button',
+          '.bm-button.bm-book-button',
           'input[value="Book Now"]',
           'button:contains("Book Now")',
           '.bm-button:contains("Book Now")',
@@ -804,9 +805,18 @@ export class PuppeteerExecutor {
           try {
             const button = await page.$(selector);
             if (button) {
-              await page.evaluate((el) => el.click(), button);
+              // Check if it's a link (anchor tag) or button
+              const tagName = await page.evaluate(el => el.tagName.toLowerCase(), button);
+
+              if (tagName === 'a') {
+                // For anchor tags, we need to click them differently
+                await page.evaluate((el) => el.click(), button);
+              } else {
+                await page.evaluate((el) => el.click(), button);
+              }
+
               finalBookButtonClicked = true;
-              logStep("Final Book Now button clicked", { selector });
+              logStep("Final Book Now button clicked", { selector, tagName });
               break;
             }
           } catch (e) {
@@ -815,20 +825,28 @@ export class PuppeteerExecutor {
         }
 
         if (!finalBookButtonClicked) {
-          // Fallback: try to find any button with "Book Now" text
+          // Fallback: try to find any element with "Book Now" text
           finalBookButtonClicked = await page.evaluate(() => {
-            const buttons = Array.from(
+            // First try the specific ID
+            const bookEventBtn = document.getElementById('bookEventButton');
+            if (bookEventBtn) {
+              bookEventBtn.click();
+              return true;
+            }
+
+            // Then try other elements
+            const elements = Array.from(
               document.querySelectorAll(
-                'input[type="button"], input[type="submit"], button'
+                'a, button, input[type="button"], input[type="submit"]'
               )
             );
-            const bookButton = buttons.find(
-              (btn) =>
-                btn.value?.toLowerCase().includes("book") ||
-                btn.textContent?.toLowerCase().includes("book")
+            const bookElement = elements.find(
+              (el) =>
+                el.textContent?.toLowerCase().includes("book now") ||
+                el.value?.toLowerCase().includes("book now")
             );
-            if (bookButton) {
-              bookButton.click();
+            if (bookElement) {
+              bookElement.click();
               return true;
             }
             return false;
@@ -840,8 +858,16 @@ export class PuppeteerExecutor {
         }
 
         if (finalBookButtonClicked) {
-          // Wait for the final page to load
-          await new Promise((resolve) => setTimeout(resolve, 3000));
+          // Wait for navigation or page change
+          try {
+            await page.waitForNavigation({
+              waitUntil: "networkidle2",
+              timeout: 10000,
+            });
+          } catch (navError) {
+            // Navigation might not happen if it's a SPA
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+          }
 
           // Take screenshot of the final booking confirmation page
           const finalBookingScreenshotPath = path.default.join(
@@ -854,6 +880,71 @@ export class PuppeteerExecutor {
             "booking-confirmation-page.png",
             "Final booking confirmation page"
           );
+
+          // Check for "booking unavailable" message
+          const bookingUnavailable = await page.evaluate(() => {
+            const pageText = document.body?.innerText || "";
+            const unavailableMessages = [
+              "booking is currently unavailable",
+              "registration may not have opened yet",
+              "please try again later",
+              "booking unavailable",
+              "not available for booking",
+              "registration not open"
+            ];
+
+            const lowerPageText = pageText.toLowerCase();
+            for (const msg of unavailableMessages) {
+              if (lowerPageText.includes(msg)) {
+                return true;
+              }
+            }
+            return false;
+          });
+
+          if (bookingUnavailable) {
+            logStep("Booking unavailable - registration not open yet", {
+              status: "try_again_later",
+              message: "Booking is currently unavailable. Registration may not have opened yet."
+            });
+
+            // Don't throw error, just mark the status
+            // We want to complete the execution with "try_again_later" status
+            // not fail it
+          } else {
+            // Check for successful booking confirmation
+            const bookingConfirmed = await page.evaluate(() => {
+              const pageText = document.body?.innerText || "";
+              const confirmationMessages = [
+                "booking confirmed",
+                "successfully booked",
+                "reservation complete",
+                "thank you for booking",
+                "booking successful",
+                "you are booked"
+              ];
+
+              const lowerPageText = pageText.toLowerCase();
+              for (const msg of confirmationMessages) {
+                if (lowerPageText.includes(msg)) {
+                  return true;
+                }
+              }
+              return false;
+            });
+
+            if (bookingConfirmed) {
+              logStep("Booking confirmed successfully!", {
+                status: "success",
+                message: "Class booking completed successfully"
+              });
+            } else {
+              logStep("Booking page loaded - status unclear", {
+                status: "unknown",
+                message: "Check screenshot for booking status"
+              });
+            }
+          }
         } else {
           logStep(
             "Warning: Could not find final Book Now button on booking details page"
@@ -864,29 +955,43 @@ export class PuppeteerExecutor {
         throw error;
       }
 
-      // Take screenshot of class booking page
-      const classBookingScreenshotPath = path.default.join(
-        screenshotsDir,
-        "class-booking-page.png"
-      );
-      await takeScreenshot(
-        page,
-        classBookingScreenshotPath,
-        "class-booking-page.png",
-        "Class booking page"
-      );
-
       const endTime = new Date().toISOString();
-      // Get final page info after class booking navigation
+      // Get final page info after booking process
       const finalClassBookingUrl = page.url();
       const finalClassBookingTitle = await page.title();
 
-      logStep("Class booking page loaded", {
+      logStep("Booking process completed", {
         url: finalClassBookingUrl,
         title: finalClassBookingTitle,
         classFound: true,
         loadMoreAttempts,
       });
+
+      // Determine booking status based on execution results
+      let bookingStatus = "unknown";
+      let bookingMessage = "Booking status unclear - check screenshots";
+      let executionStatus = "success"; // Default to success unless we find issues
+
+      // Check if we have any specific booking status from the logs
+      const lastSteps = executionLog.slice(-10);
+      for (const step of lastSteps) {
+        if (step.step.includes("Booking confirmed successfully")) {
+          bookingStatus = "confirmed";
+          bookingMessage = "Booking confirmed successfully";
+          executionStatus = "success";
+          break;
+        } else if (step.step.includes("Booking unavailable - registration not open yet")) {
+          bookingStatus = "try_again_later";
+          bookingMessage = "Registration not yet open - try again later";
+          executionStatus = "try_again_later";
+          break;
+        } else if (step.step.includes("Could not find final Book Now button")) {
+          bookingStatus = "incomplete";
+          bookingMessage = "Could not complete booking - button not found";
+          executionStatus = "failed";
+          break;
+        }
+      }
 
       const executionMetadata = {
         login_successful: true,
@@ -911,7 +1016,6 @@ export class PuppeteerExecutor {
         screenshots_attempted: [
           `execution-${executionId}/login-page.png`,
           `execution-${executionId}/after-login.png`,
-          `execution-${executionId}/class-booking-page.png`,
           `execution-${executionId}/booking-details-page.png`,
           `execution-${executionId}/booking-confirmation-page.png`,
         ],
@@ -925,20 +1029,33 @@ export class PuppeteerExecutor {
           class_found: true,
           load_more_attempts: loadMoreAttempts,
           booking_attempted: true,
-          booking_successful: true,
+          booking_successful: bookingStatus === "confirmed",
+          booking_status: bookingStatus,
+          booking_message: bookingMessage,
         },
       };
 
-      // Update execution with success
-      await AutomationService.updateExecution(
+      // Update execution with determined status
+      logStep("Updating execution status to completion", {
+        executionStatus,
+        totalSteps: executionLog.length,
+        bookingStatus
+      });
+
+      const updateResult = await AutomationService.updateExecution(
         executionId,
-        "success",
+        executionStatus,
         executionMetadata
       );
 
+      if (!updateResult.success) {
+        console.error("Failed to update execution status:", updateResult.error);
+      }
+
       return {
-        success: true,
-        message: "Automation executed successfully",
+        success: executionStatus !== "failed",
+        message: bookingMessage,
+        status: executionStatus,
         executionId,
         metadata: executionMetadata,
       };
@@ -946,8 +1063,13 @@ export class PuppeteerExecutor {
       console.error("Automation execution failed:", error);
 
       const endTime = new Date().toISOString();
+
+      // Check if this is a "try again later" scenario
+      const isBookingUnavailable = error.message.includes("BOOKING_UNAVAILABLE");
+      const executionStatus = isBookingUnavailable ? "try_again_later" : "failed";
+
       const executionMetadata = {
-        login_successful: false,
+        login_successful: executionLog.some(log => log.step.includes("Login successful")),
         error_message: error.message,
         execution_time: endTime,
         duration_seconds: Math.round(
@@ -966,20 +1088,33 @@ export class PuppeteerExecutor {
         screenshots_attempted: [
           `execution-${executionId}/login-page.png`,
           `execution-${executionId}/after-login.png`,
-          `execution-${executionId}/class-booking-page.png`,
           `execution-${executionId}/booking-details-page.png`,
           `execution-${executionId}/booking-confirmation-page.png`,
         ],
+        booking_status: isBookingUnavailable ? "try_again_later" : "failed",
+        booking_message: isBookingUnavailable
+          ? "Registration not yet open - try again later"
+          : error.message,
       };
 
-      // Update execution with failure
+      // Update execution with appropriate status
       if (executionId) {
-        await AutomationService.updateExecution(
+        logStep("Updating execution status after error", {
+          executionStatus,
+          totalSteps: executionLog.length,
+          error: error.message
+        });
+
+        const updateResult = await AutomationService.updateExecution(
           executionId,
-          "failed",
+          executionStatus,
           executionMetadata,
           error.message
         );
+
+        if (!updateResult.success) {
+          console.error("Failed to update execution status after error:", updateResult.error);
+        }
       }
 
       return {

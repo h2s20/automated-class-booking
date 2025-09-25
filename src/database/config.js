@@ -92,7 +92,7 @@ export const initializeDatabase = async () => {
     CREATE TABLE IF NOT EXISTS executions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       automation_id INTEGER NOT NULL,
-      status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'success', 'failed')),
+      status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'success', 'failed', 'try_again_later')),
       started_at DATETIME,
       completed_at DATETIME,
       metadata TEXT,
