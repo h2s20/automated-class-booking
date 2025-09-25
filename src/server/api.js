@@ -3,6 +3,7 @@ import cors from "cors";
 import { AuthService } from "../services/auth.js";
 import { AutomationService } from "../services/automation.js";
 import { seedDatabase } from "../database/seeder.js";
+import { getDatabase } from "../database/config.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -28,14 +29,22 @@ app.use((err, req, res, next) => {
 });
 
 // Initialize database and seed data
-try {
-  console.log("Initializing database...");
-  await seedDatabase();
-  console.log("Database initialized successfully");
-} catch (error) {
-  console.error("Database initialization failed:", error);
-  process.exit(1);
-}
+const initializeApp = async () => {
+  try {
+    console.log("Initializing database...");
+    await seedDatabase();
+    console.log("Database initialized successfully");
+
+    // Start the server after initialization
+    startServer();
+  } catch (error) {
+    console.error("Database initialization failed:", error);
+    process.exit(1);
+  }
+};
+
+// Initialize the app
+initializeApp();
 
 // Auth routes
 app.post("/api/auth/login", async (req, res) => {
@@ -82,7 +91,8 @@ app.post("/api/auth/login", async (req, res) => {
 
 app.get("/api/auth/verify", async (req, res) => {
   try {
-    const token = req.headers.authorization?.replace("Bearer ", "");
+    const authHeader = req.headers.authorization;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : null;
     console.log("Token verification attempt:", { hasToken: !!token });
 
     if (!token) {
@@ -114,7 +124,8 @@ app.get("/api/auth/verify", async (req, res) => {
 });
 
 app.post("/api/auth/logout", async (req, res) => {
-  const token = req.headers.authorization?.replace("Bearer ", "");
+  const authHeader = req.headers.authorization;
+  const token = authHeader ? authHeader.replace("Bearer ", "") : null;
 
   if (!token) {
     return res.status(400).json({
@@ -130,28 +141,29 @@ app.post("/api/auth/logout", async (req, res) => {
 // Middleware to extract user from token
 const authenticateToken = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.replace("Bearer ", "");
-    
+    const authHeader = req.headers.authorization;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : null;
+
     if (!token) {
       return res.status(401).json({
         success: false,
-        error: "No token provided"
+        error: "No token provided",
       });
     }
-    
+
     const result = await AuthService.verifyToken(token);
-    
+
     if (!result.success) {
       return res.status(401).json(result);
     }
-    
+
     req.user = result.user;
     next();
   } catch (error) {
     console.error("Token verification error:", error);
     res.status(401).json({
       success: false,
-      error: "Invalid token"
+      error: "Invalid token",
     });
   }
 };
@@ -166,49 +178,59 @@ app.get("/api/automations", authenticateToken, async (req, res) => {
     res.status(500).json({
       success: false,
       error: "Internal server error",
-      message: error.message
+      message: error.message,
     });
   }
 });
 
 app.post("/api/automations", authenticateToken, async (req, res) => {
   try {
-    const result = await AutomationService.createAutomation(req.user.id, req.body);
+    const result = await AutomationService.createAutomation(
+      req.user.id,
+      req.body
+    );
     res.json(result);
   } catch (error) {
     console.error("Create automation error:", error);
     res.status(500).json({
       success: false,
       error: "Internal server error",
-      message: error.message
+      message: error.message,
     });
   }
 });
 
 app.put("/api/automations/:id", authenticateToken, async (req, res) => {
   try {
-    const result = await AutomationService.updateAutomation(req.user.id, req.params.id, req.body);
+    const result = await AutomationService.updateAutomation(
+      req.user.id,
+      req.params.id,
+      req.body
+    );
     res.json(result);
   } catch (error) {
     console.error("Update automation error:", error);
     res.status(500).json({
       success: false,
       error: "Internal server error",
-      message: error.message
+      message: error.message,
     });
   }
 });
 
 app.delete("/api/automations/:id", authenticateToken, async (req, res) => {
   try {
-    const result = await AutomationService.deleteAutomation(req.user.id, req.params.id);
+    const result = await AutomationService.deleteAutomation(
+      req.user.id,
+      req.params.id
+    );
     res.json(result);
   } catch (error) {
     console.error("Delete automation error:", error);
     res.status(500).json({
       success: false,
       error: "Internal server error",
-      message: error.message
+      message: error.message,
     });
   }
 });
@@ -223,7 +245,23 @@ app.get("/api/executions", authenticateToken, async (req, res) => {
     res.status(500).json({
       success: false,
       error: "Internal server error",
-      message: error.message
+      message: error.message,
+    });
+  }
+});
+
+// Classes endpoint - requires authentication
+app.get("/api/classes", authenticateToken, async (req, res) => {
+  try {
+    const database = await getDatabase();
+    const classes = await database.all("SELECT * FROM classes ORDER BY name");
+    res.json({ success: true, classes });
+  } catch (error) {
+    console.error("Get classes error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
     });
   }
 });
@@ -239,9 +277,6 @@ export const startServer = () => {
   });
 };
 
-// Start server if this file is run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-  startServer();
-}
+// Server will be started after database initialization
 
 export default app;

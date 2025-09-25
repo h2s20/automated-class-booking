@@ -52,9 +52,107 @@ npm run dev
 
 The application will be available at `http://localhost:3000`
 
+## 🌱 Database Seeding
+
+Before running the application, you need to seed the database with initial data:
+
+```bash
+npm run seed
+```
+
+This will create the database tables and populate them with:
+
+- **Users**: Default login credentials
+- **Automations**: Sample automations for development
+- **Schema**: All necessary database tables
+
+### Default Login Credentials
+
+After seeding, you can log in with:
+
+- **Email**: `st_hattenberger@hotmail.com`
+- **Password**: `password2025!`
+
+Or use the admin account:
+
+- **Email**: `admin@example.com`
+- **Password**: `admin123!`
+
+## 🧪 Testing & Debugging
+
+If you're having issues with the database or frontend not showing data, use these debugging tools:
+
+### **Debug Database Seeding**
+
+Run the comprehensive debug script to check if seeding worked:
+
+```bash
+node debug-seeding.js
+```
+
+This will test:
+
+- ✅ Database connection
+- ✅ Table creation
+- ✅ User creation
+- ✅ Class creation
+- ✅ Required classes (Tuesday/Thursday)
+- ✅ API server status
+
+### **Quick Database Test**
+
+For a simple database check:
+
+```bash
+node simple-test.js
+```
+
+### **Full Seeding Test**
+
+For complete seeding verification:
+
+```bash
+node test-seeding.js
+```
+
+### **API Endpoint Testing**
+
+Test if the API endpoints are working correctly:
+
+```bash
+node test-api.js
+```
+
+### **Authenticated API Testing**
+
+Test API endpoints with proper authentication:
+
+```bash
+node test-auth-api.js
+```
+
+### **Create Test Automation**
+
+Create a test automation to verify the system works:
+
+```bash
+node create-test-automation.js
+```
+
+### **Common Issues & Solutions**
+
+1. **Empty automations list**: Run `npm run seed` to create sample automations for development
+2. **API server won't start**: Check for syntax errors in `src/server/api.js`
+3. **Database not found**: Run `npm run seed` to create and populate database
+4. **Authentication errors**: Verify JWT tokens are being sent correctly
+5. **Frontend shows no data**: Check browser console for detailed logging (🔍, 📡, 📋, ✅, ❌)
+
 ## 📝 Available Scripts
 
 - `npm run dev` - Start development server
+- `npm run dev:api` - Start API server only
+- `npm run dev:full` - Start both frontend and API servers
+- `npm run seed` - Seed database with initial data
 - `npm run build` - Build for production
 - `npm run preview` - Preview production build
 

@@ -35,32 +35,35 @@ const USERS = [
   // }
 ];
 
-// Class configuration - easily add/modify classes here
-const CLASSES = [
+// Automation configuration - easily add/modify automations here
+const AUTOMATIONS = [
   {
-    name: "360 Strength - Tuesday 6.30am",
-    description: "High-intensity strength training class",
-    instructor: "John Smith",
-    capacity: 20,
-    start_time: "2024-01-01 06:30:00",
-    end_time: "2024-01-01 07:30:00",
+    name: "Tuesday Morning Class Automation",
+    description: "Automatically book Tuesday 6.30am strength class",
+    target_class_name: "360 Strength - Tuesday 6.30am",
+    target_class_time: "06:30",
+    weekday: 2, // Tuesday
+    run_time: "06:00",
+    is_active: true,
   },
   {
-    name: "360 Strength - Thursday 6.30am",
-    description: "High-intensity strength training class",
-    instructor: "John Smith",
-    capacity: 20,
-    start_time: "2024-01-01 06:30:00",
-    end_time: "2024-01-01 07:30:00",
+    name: "Monday Morning Yoga Automation",
+    description: "Automatically book Monday morning yoga class",
+    target_class_name: "Yoga Flow - Monday 7.00am",
+    target_class_time: "07:00",
+    weekday: 1, // Monday
+    run_time: "06:30",
+    is_active: false,
   },
-  // Add more classes here as needed
+  // Add more automations here as needed
   // {
-  //   name: "Yoga Flow - Monday 7.00am",
-  //   description: "Gentle yoga flow for all levels",
-  //   instructor: "Jane Doe",
-  //   capacity: 15,
-  //   start_time: "2024-01-01 07:00:00",
-  //   end_time: "2024-01-01 08:00:00"
+  //   name: "Weekend Workout Automation",
+  //   description: "Book weekend workout classes",
+  //   target_class_name: "Weekend Warrior - Saturday 8.00am",
+  //   target_class_time: "08:00",
+  //   weekday: 6, // Saturday
+  //   run_time: "07:30",
+  //   is_active: true
   // }
 ];
 
@@ -70,7 +73,10 @@ export const seedDatabase = async () => {
     await initializeDatabase();
     const database = await getDatabase();
 
-    console.log("Starting database seeding...");
+    console.log("🌱 Starting database seeding...");
+    console.log(
+      `📊 Will seed ${USERS.length} users and ${AUTOMATIONS.length} automations`
+    );
 
     // Seed users
     for (const user of USERS) {
@@ -98,38 +104,48 @@ export const seedDatabase = async () => {
       console.log(`User created: ${user.email}`);
     }
 
-    // Seed classes
-    for (const classData of CLASSES) {
-      // Check if class already exists
-      const existingClass = await database.get(
-        "SELECT id FROM classes WHERE name = ?",
-        [classData.name]
-      );
+    // Seed automations for the first user
+    const firstUser = await database.get(
+      "SELECT id FROM users WHERE email = ?",
+      [USERS[0].email]
+    );
+    if (firstUser) {
+      for (const automationData of AUTOMATIONS) {
+        // Check if automation already exists
+        const existingAutomation = await database.get(
+          "SELECT id FROM automations WHERE name = ? AND user_id = ?",
+          [automationData.name, firstUser.id]
+        );
 
-      if (existingClass) {
-        console.log(`Class ${classData.name} already exists, skipping`);
-        continue;
+        if (existingAutomation) {
+          console.log(
+            `Automation ${automationData.name} already exists, skipping`
+          );
+          continue;
+        }
+
+        // Insert the automation
+        await database.run(
+          `INSERT INTO automations (name, description, user_id, target_class_name, target_class_time, weekday, run_time, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            automationData.name,
+            automationData.description,
+            firstUser.id,
+            automationData.target_class_name,
+            automationData.target_class_time,
+            automationData.weekday,
+            automationData.run_time,
+            automationData.is_active ? 1 : 0,
+          ]
+        );
+
+        console.log(`Automation created: ${automationData.name}`);
       }
-
-      // Insert the class
-      await database.run(
-        `INSERT INTO classes (name, description, instructor, capacity, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          classData.name,
-          classData.description,
-          classData.instructor,
-          classData.capacity,
-          classData.start_time,
-          classData.end_time,
-        ]
-      );
-
-      console.log(`Class created: ${classData.name}`);
     }
 
     console.log("Database seeded successfully");
     console.log(
-      `Created ${USERS.length} user(s) and ${CLASSES.length} class(es)`
+      `Created ${USERS.length} user(s) and ${AUTOMATIONS.length} automation(s)`
     );
   } catch (error) {
     console.error("Error seeding database:", error);

@@ -1,13 +1,62 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import AutomationForm from "./AutomationForm";
+import AutomationList from "./AutomationList";
+import ExecutionList from "./ExecutionList";
 
 const Dashboard = () => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [automations, setAutomations] = useState([]);
+  const [executions, setExecutions] = useState([]);
+  const [showForm, setShowForm] = useState(false);
+  const [editingAutomation, setEditingAutomation] = useState(null);
+  const [activeTab, setActiveTab] = useState("automations");
   const navigate = useNavigate();
 
+  const token = localStorage.getItem("token");
+
+  const fetchAutomations = async () => {
+    try {
+      console.log("🔍 Fetching automations...");
+      const response = await fetch("/api/automations", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      console.log("📡 Automations response status:", response.status);
+      const data = await response.json();
+      console.log("📋 Automations data:", data);
+      if (data.success) {
+        setAutomations(data.automations);
+        console.log("✅ Automations loaded:", data.automations.length);
+      } else {
+        console.error("❌ Automations fetch failed:", data.error);
+      }
+    } catch (error) {
+      console.error("❌ Error fetching automations:", error);
+    }
+  };
+
+  const fetchExecutions = async () => {
+    try {
+      console.log("🔍 Fetching executions...");
+      const response = await fetch("/api/executions", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      console.log("📡 Executions response status:", response.status);
+      const data = await response.json();
+      console.log("📋 Executions data:", data);
+      if (data.success) {
+        setExecutions(data.executions);
+        console.log("✅ Executions loaded:", data.executions.length);
+      } else {
+        console.error("❌ Executions fetch failed:", data.error);
+      }
+    } catch (error) {
+      console.error("❌ Error fetching executions:", error);
+    }
+  };
+
   useEffect(() => {
-    const token = localStorage.getItem("token");
     const userData = localStorage.getItem("user");
 
     if (!token || !userData) {
@@ -25,6 +74,8 @@ const Dashboard = () => {
       .then((data) => {
         if (data.success) {
           setUser(JSON.parse(userData));
+          fetchAutomations();
+          fetchExecutions();
         } else {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
@@ -37,11 +88,9 @@ const Dashboard = () => {
         navigate("/");
       })
       .finally(() => setLoading(false));
-  }, [navigate]);
+  }, [navigate, token]);
 
   const handleLogout = async () => {
-    const token = localStorage.getItem("token");
-
     try {
       await fetch("/api/auth/logout", {
         method: "POST",
@@ -55,6 +104,77 @@ const Dashboard = () => {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       navigate("/");
+    }
+  };
+
+  const handleSaveAutomation = async (automationData) => {
+    try {
+      const url = editingAutomation
+        ? `/api/automations/${editingAutomation.id}`
+        : "/api/automations";
+      const method = editingAutomation ? "PUT" : "POST";
+
+      const response = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(automationData),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setShowForm(false);
+        setEditingAutomation(null);
+        fetchAutomations();
+      } else {
+        throw new Error(data.error);
+      }
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  const handleEditAutomation = (automation) => {
+    setEditingAutomation(automation);
+    setShowForm(true);
+  };
+
+  const handleDeleteAutomation = async (id) => {
+    try {
+      const response = await fetch(`/api/automations/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        fetchAutomations();
+      }
+    } catch (error) {
+      console.error("Error deleting automation:", error);
+    }
+  };
+
+  const handleToggleAutomation = async (id, isActive) => {
+    try {
+      const response = await fetch(`/api/automations/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ is_active: isActive }),
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        fetchAutomations();
+      }
+    } catch (error) {
+      console.error("Error toggling automation:", error);
     }
   };
 
@@ -94,157 +214,89 @@ const Dashboard = () => {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {/* Booking Status Card */}
-            <div className="bg-white overflow-hidden shadow rounded-lg">
-              <div className="p-5">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center">
-                      <svg
-                        className="w-5 h-5 text-white"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                  </div>
-                  <div className="ml-5 w-0 flex-1">
-                    <dl>
-                      <dt className="text-sm font-medium text-gray-500 truncate">
-                        Next Booking
-                      </dt>
-                      <dd className="text-lg font-medium text-gray-900">
-                        360 Strength - Tuesday 6.30am
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Automation Status Card */}
-            <div className="bg-white overflow-hidden shadow rounded-lg">
-              <div className="p-5">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
-                      <svg
-                        className="w-5 h-5 text-white"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                  </div>
-                  <div className="ml-5 w-0 flex-1">
-                    <dl>
-                      <dt className="text-sm font-medium text-gray-500 truncate">
-                        Automation Status
-                      </dt>
-                      <dd className="text-lg font-medium text-gray-900">
-                        Active
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Schedule Card */}
-            <div className="bg-white overflow-hidden shadow rounded-lg">
-              <div className="p-5">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
-                      <svg
-                        className="w-5 h-5 text-white"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                  </div>
-                  <div className="ml-5 w-0 flex-1">
-                    <dl>
-                      <dt className="text-sm font-medium text-gray-500 truncate">
-                        Schedule
-                      </dt>
-                      <dd className="text-lg font-medium text-gray-900">
-                        Sat 6am, Mon 6am
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
+          {/* Tab Navigation */}
+          <div className="border-b border-gray-200 mb-6">
+            <nav className="-mb-px flex space-x-8">
+              <button
+                onClick={() => setActiveTab("automations")}
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                  activeTab === "automations"
+                    ? "border-indigo-500 text-indigo-600"
+                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                }`}
+              >
+                Automations ({automations.length})
+              </button>
+              <button
+                onClick={() => setActiveTab("executions")}
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                  activeTab === "executions"
+                    ? "border-indigo-500 text-indigo-600"
+                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                }`}
+              >
+                Executions ({executions.length})
+              </button>
+            </nav>
           </div>
 
-          {/* Recent Activity */}
-          <div className="mt-8">
-            <div className="bg-white shadow rounded-lg">
-              <div className="px-4 py-5 sm:p-6">
-                <h3 className="text-lg leading-6 font-medium text-gray-900">
-                  Recent Activity
-                </h3>
-                <div className="mt-5">
-                  <div className="flow-root">
-                    <ul className="-mb-8">
-                      <li>
-                        <div className="relative pb-8">
-                          <div className="relative flex space-x-3">
-                            <div>
-                              <span className="h-8 w-8 rounded-full bg-green-500 flex items-center justify-center ring-8 ring-white">
-                                <svg
-                                  className="w-5 h-5 text-white"
-                                  fill="currentColor"
-                                  viewBox="0 0 20 20"
-                                >
-                                  <path
-                                    fillRule="evenodd"
-                                    d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                                    clipRule="evenodd"
-                                  />
-                                </svg>
-                              </span>
-                            </div>
-                            <div className="min-w-0 flex-1 pt-1.5 flex justify-between space-x-4">
-                              <div>
-                                <p className="text-sm text-gray-500">
-                                  Successfully booked{" "}
-                                  <span className="font-medium text-gray-900">
-                                    360 Strength - Tuesday 6.30am
-                                  </span>
-                                </p>
-                              </div>
-                              <div className="text-right text-sm whitespace-nowrap text-gray-500">
-                                <time dateTime="2024-01-15">2 days ago</time>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
+          {/* Tab Content */}
+          {activeTab === "automations" && (
+            <div className="space-y-6">
+              <div className="flex justify-between items-center">
+                <h2 className="text-2xl font-bold text-gray-900">
+                  Automations
+                </h2>
+                <button
+                  onClick={() => {
+                    setEditingAutomation(null);
+                    setShowForm(true);
+                  }}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  Create Automation
+                </button>
               </div>
+
+              {showForm && (
+                <AutomationForm
+                  onSave={handleSaveAutomation}
+                  onCancel={() => {
+                    setShowForm(false);
+                    setEditingAutomation(null);
+                  }}
+                  initialData={editingAutomation}
+                />
+              )}
+
+              <AutomationList
+                automations={automations}
+                onEdit={handleEditAutomation}
+                onDelete={handleDeleteAutomation}
+                onToggle={handleToggleAutomation}
+              />
             </div>
-          </div>
+          )}
+
+          {activeTab === "executions" && (
+            <div className="space-y-6">
+              <div className="flex justify-between items-center">
+                <h2 className="text-2xl font-bold text-gray-900">
+                  Execution History
+                </h2>
+                <button
+                  onClick={() => {
+                    fetchExecutions();
+                  }}
+                  className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              <ExecutionList executions={executions} />
+            </div>
+          )}
         </div>
       </main>
     </div>
