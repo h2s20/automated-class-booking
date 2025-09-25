@@ -119,6 +119,11 @@ dist-ssr/
 *.sqlite3
 *.db
 
+# Browser data
+browser-data/
+*.crx
+*.xpi
+
 # Logs
 logs
 *.log

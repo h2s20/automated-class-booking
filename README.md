@@ -1,21 +1,26 @@
 # Automated Class Booking System
 
-A modern web application for automated class booking management, built with React, Vite, and Tailwind CSS.
+A modern web application for automated class booking management, built with React, Vite, Tailwind CSS, and Puppeteer for browser automation.
 
 ## 🚀 Features
 
 - **Modern React Frontend**: Built with React 19 and Vite for fast development
-- **Responsive Design**: Styled with Tailwind CSS for a beautiful, mobile-first UI
+- **Responsive Design**: Styled with Tailwind CSS v4 for a beautiful, mobile-first UI
+- **Browser Automation**: Puppeteer with stealth plugins for realistic web automation
 - **SQLite Database**: Lightweight database for storing classes and bookings
 - **Environment Configuration**: Easy setup with environment variables
+- **Anti-Detection**: Advanced stealth features to bypass bot detection
+- **Scheduled Automation**: Automated class booking with configurable scheduling
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: React 19, Vite, Tailwind CSS
+- **Frontend**: React 19, Vite, Tailwind CSS v4
 - **Backend**: Node.js with SQLite
+- **Browser Automation**: Puppeteer with stealth plugins
 - **Database**: SQLite3 with sqlite wrapper
 - **Build Tool**: Vite
-- **Styling**: Tailwind CSS
+- **Styling**: Tailwind CSS v4
+- **Automation**: Puppeteer-extra with stealth capabilities
 
 ## 📦 Installation
 
@@ -53,22 +58,58 @@ The application will be available at `http://localhost:3000`
 - `npm run build` - Build for production
 - `npm run preview` - Preview production build
 
+## 🤖 Browser Automation
+
+The system includes advanced browser automation capabilities:
+
+- **Puppeteer with Stealth**: Anti-detection browser automation
+- **Realistic Behavior**: Mimics human browsing patterns
+- **Persistent Sessions**: Maintains login state between runs
+- **Resource Optimization**: Blocks unnecessary resources for faster execution
+- **User Agent Spoofing**: Realistic browser fingerprinting
+
+### Automation Features:
+
+- **Stealth Mode**: Bypasses common bot detection systems
+- **Ad Blocking**: Blocks trackers and advertisements
+- **Session Management**: Persistent browser sessions
+- **Error Handling**: Comprehensive error reporting and logging
+
 ## 🗄️ Database
 
 The application uses SQLite for data persistence with the following schema:
 
 - **classes**: Store class information (name, instructor, capacity, timing)
 - **bookings**: Manage class bookings (user info, booking status)
+- **logs**: Track automation runs and errors
 
 ## 🔧 Configuration
 
 Environment variables are configured in `.env`:
 
 ```env
+# Database Configuration
 DATABASE_URL=./database.sqlite
+
+# Application Configuration
 NODE_ENV=development
 PORT=3000
+
+# API Configuration
 API_BASE_URL=http://localhost:3000/api
+
+# Authentication Configuration
+JWT_SECRET=your-secret-key-change-in-production
+
+# Email Configuration (for notifications)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=your-app-password
+
+# Browser Automation Configuration
+BROWSER_HEADLESS=false
+BROWSER_TIMEOUT=30000
 ```
 
 ## 📁 Project Structure
@@ -76,11 +117,51 @@ API_BASE_URL=http://localhost:3000/api
 ```
 automated-class-booking/
 ├── src/
-│   ├── database/          # Database configuration and schema
-│   ├── App.jsx           # Main React component
-│   ├── main.jsx          # React entry point
-│   └── index.css        # Tailwind CSS imports
+│   ├── browser/          # Browser automation configuration
+│   │   ├── config.js     # Puppeteer stealth configuration
+│   │   ├── utils.js      # Browser automation utilities
+│   │   ├── classBooking.js # Class booking automation logic
+│   │   └── example.js    # Usage examples
+│   ├── database/         # Database configuration and schema
+│   │   └── config.js     # SQLite database setup
+│   ├── App.jsx          # Main React component
+│   ├── main.jsx         # React entry point
+│   └── index.css        # Tailwind CSS v4 imports
 ├── .env                  # Environment variables
 ├── .env.example          # Environment template
-└── package.json          # Dependencies and scripts
+├── .gitignore           # Git ignore rules
+└── package.json         # Dependencies and scripts
+```
+
+## 🚀 Usage Examples
+
+### Basic Browser Automation
+
+```javascript
+import ClassBookingAutomation from "./src/browser/classBooking.js";
+
+const automation = new ClassBookingAutomation();
+await automation.init();
+
+const bookingDetails = {
+  url: "https://booking-site.com",
+  username: "your-username",
+  password: "your-password",
+  className: "Yoga Class",
+  bookingTime: "10:00 AM",
+};
+
+await automation.bookClass(bookingDetails);
+await automation.close();
+```
+
+### Browser Configuration
+
+```javascript
+import { createBrowser, createPage } from "./src/browser/config.js";
+
+const browser = await createBrowser();
+const page = await createPage(browser);
+// Use page for automation...
+await browser.close();
 ```
