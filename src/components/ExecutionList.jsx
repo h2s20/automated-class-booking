@@ -1,7 +1,82 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
-const ExecutionList = ({ executions }) => {
+// Component to handle authenticated screenshot loading
+const ScreenshotImage = ({ screenshot, index }) => {
+  const [imageSrc, setImageSrc] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const loadImage = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) {
+          setError(true);
+          setLoading(false);
+          return;
+        }
+
+        const response = await fetch(`/api/screenshots/${screenshot}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        setImageSrc(objectUrl);
+        setLoading(false);
+      } catch (err) {
+        console.error("Error loading screenshot:", err);
+        setError(true);
+        setLoading(false);
+      }
+    };
+
+    loadImage();
+
+    // Cleanup object URL when component unmounts
+    return () => {
+      if (imageSrc) {
+        URL.revokeObjectURL(imageSrc);
+      }
+    };
+  }, [screenshot]);
+
+  if (loading) {
+    return (
+      <div className="bg-gray-100 border border-gray-300 rounded p-4 text-center text-gray-500">
+        <p className="text-sm">Loading screenshot...</p>
+      </div>
+    );
+  }
+
+  if (error || !imageSrc) {
+    return (
+      <div className="bg-gray-100 border border-gray-300 rounded p-4 text-center text-gray-500">
+        <p className="text-sm">Screenshot not available</p>
+        <p className="text-xs text-gray-400 mt-1">{screenshot}</p>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={imageSrc}
+      alt={`Execution screenshot ${index + 1}`}
+      className="w-full h-auto rounded border"
+    />
+  );
+};
+
+const ExecutionList = ({ executions, onExecutionDeleted }) => {
   const [expandedId, setExpandedId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(null);
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -82,6 +157,41 @@ const ExecutionList = ({ executions }) => {
     setExpandedId(expandedId === id ? null : id);
   };
 
+  const handleDeleteExecution = async (executionId) => {
+    setDeletingId(executionId);
+    try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        alert("Please log in again");
+        return;
+      }
+
+      const response = await fetch(`/api/executions/${executionId}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        // Call the callback to refresh the executions list
+        if (onExecutionDeleted) {
+          onExecutionDeleted();
+        }
+        setShowDeleteConfirm(null);
+      } else {
+        alert(`Failed to delete execution: ${result.error}`);
+      }
+    } catch (error) {
+      console.error("Error deleting execution:", error);
+      alert("Failed to delete execution");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   if (executions.length === 0) {
     return (
       <div className="text-center py-12">
@@ -147,6 +257,13 @@ const ExecutionList = ({ executions }) => {
                     {expandedId === execution.id
                       ? "Hide Details"
                       : "Show Details"}
+                  </button>
+                  <button
+                    onClick={() => setShowDeleteConfirm(execution.id)}
+                    className="text-red-600 hover:text-red-900 text-sm font-medium"
+                    disabled={deletingId === execution.id}
+                  >
+                    {deletingId === execution.id ? "Deleting..." : "Delete"}
                   </button>
                 </div>
               </div>
@@ -236,27 +353,10 @@ const ExecutionList = ({ executions }) => {
                                   {screenshot}
                                 </h5>
                                 <div className="relative">
-                                  <img
-                                    src={`/api/screenshots/${screenshot}`}
-                                    alt={`Execution screenshot ${index + 1}`}
-                                    className="w-full h-auto rounded border"
-                                    onError={(e) => {
-                                      e.target.style.display = "none";
-                                      e.target.nextSibling.style.display =
-                                        "block";
-                                    }}
+                                  <ScreenshotImage
+                                    screenshot={screenshot}
+                                    index={index}
                                   />
-                                  <div
-                                    className="hidden bg-gray-100 border border-gray-300 rounded p-4 text-center text-gray-500"
-                                    style={{ display: "none" }}
-                                  >
-                                    <p className="text-sm">
-                                      Screenshot not available
-                                    </p>
-                                    <p className="text-xs text-gray-400 mt-1">
-                                      {screenshot}
-                                    </p>
-                                  </div>
                                 </div>
                               </div>
                             )
@@ -321,6 +421,56 @@ const ExecutionList = ({ executions }) => {
           </li>
         ))}
       </ul>
+
+      {/* Delete Confirmation Dialog */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3 text-center">
+              <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                <svg
+                  className="h-6 w-6 text-red-600"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
+                  />
+                </svg>
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mt-2">
+                Delete Execution
+              </h3>
+              <div className="mt-2 px-7 py-3">
+                <p className="text-sm text-gray-500">
+                  Are you sure you want to delete this execution? This action
+                  cannot be undone and will also delete all associated
+                  screenshots.
+                </p>
+              </div>
+              <div className="flex justify-center space-x-4 mt-4">
+                <button
+                  onClick={() => setShowDeleteConfirm(null)}
+                  className="px-4 py-2 bg-gray-300 text-gray-800 rounded-md hover:bg-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => handleDeleteExecution(showDeleteConfirm)}
+                  disabled={deletingId === showDeleteConfirm}
+                  className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50"
+                >
+                  {deletingId === showDeleteConfirm ? "Deleting..." : "Delete"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

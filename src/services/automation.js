@@ -273,6 +273,73 @@ export class AutomationService {
       };
     }
   }
+
+  static async getExecutionById(executionId, userId) {
+    try {
+      const database = await getDatabase();
+
+      const execution = await database.get(
+        `SELECT * FROM executions 
+         WHERE id = ? AND automation_id IN (
+           SELECT id FROM automations WHERE user_id = ?
+         )`,
+        [executionId, userId]
+      );
+
+      if (!execution) {
+        return null;
+      }
+
+      // Parse metadata JSON
+      if (execution.metadata) {
+        try {
+          execution.metadata = JSON.parse(execution.metadata);
+        } catch (e) {
+          execution.metadata = {};
+        }
+      }
+
+      return execution;
+    } catch (error) {
+      console.error("Get execution by ID error:", error);
+      return null;
+    }
+  }
+
+  static async deleteExecution(executionId, userId) {
+    try {
+      const database = await getDatabase();
+
+      // First check if execution exists and belongs to user
+      const execution = await this.getExecutionById(executionId, userId);
+      if (!execution) {
+        return {
+          success: false,
+          error: "Execution not found or access denied",
+        };
+      }
+
+      // Delete the execution
+      await database.run(
+        `DELETE FROM executions 
+         WHERE id = ? AND automation_id IN (
+           SELECT id FROM automations WHERE user_id = ?
+         )`,
+        [executionId, userId]
+      );
+
+      return {
+        success: true,
+        message: "Execution deleted successfully",
+      };
+    } catch (error) {
+      console.error("Delete execution error:", error);
+      return {
+        success: false,
+        error: error.message,
+      };
+    }
+  }
 }
 
 export default AutomationService;

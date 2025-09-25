@@ -251,6 +251,99 @@ app.get("/api/executions", authenticateToken, async (req, res) => {
   }
 });
 
+app.delete("/api/executions/:id", authenticateToken, async (req, res) => {
+  try {
+    const executionId = req.params.id;
+    const userId = req.user.id;
+
+    console.log(
+      `Delete execution requested for execution ${executionId} by user ${userId}`
+    );
+
+    // Get execution details first to check ownership and get screenshot paths
+    const execution = await AutomationService.getExecutionById(
+      executionId,
+      userId
+    );
+    if (!execution) {
+      return res.status(404).json({
+        success: false,
+        error: "Execution not found",
+      });
+    }
+
+    // Delete associated screenshots
+    if (execution.metadata && execution.metadata.screenshots) {
+      const fs = await import("fs");
+      const path = await import("path");
+
+      for (const screenshot of execution.metadata.screenshots) {
+        const screenshotPath = path.default.join(
+          process.cwd(),
+          "assets",
+          "screenshots",
+          screenshot
+        );
+
+        if (fs.default.existsSync(screenshotPath)) {
+          try {
+            fs.default.unlinkSync(screenshotPath);
+            console.log(`Deleted screenshot: ${screenshotPath}`);
+          } catch (err) {
+            console.error(`Error deleting screenshot ${screenshotPath}:`, err);
+          }
+        }
+      }
+
+      // Try to delete the execution folder if it's empty
+      const executionDir = path.default.join(
+        process.cwd(),
+        "assets",
+        "screenshots",
+        `execution-${executionId}`
+      );
+
+      try {
+        if (fs.default.existsSync(executionDir)) {
+          const files = fs.default.readdirSync(executionDir);
+          if (files.length === 0) {
+            fs.default.rmdirSync(executionDir);
+            console.log(`Deleted empty execution directory: ${executionDir}`);
+          }
+        }
+      } catch (err) {
+        console.error(
+          `Error deleting execution directory ${executionDir}:`,
+          err
+        );
+      }
+    }
+
+    // Delete the execution from database
+    const result = await AutomationService.deleteExecution(executionId, userId);
+
+    if (result.success) {
+      res.json({
+        success: true,
+        message: "Execution deleted successfully",
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: "Failed to delete execution",
+        message: result.message,
+      });
+    }
+  } catch (error) {
+    console.error("Delete execution error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
 // Execute automation endpoint
 app.post(
   "/api/automations/:id/execute",
@@ -312,7 +405,7 @@ app.get("/api/classes", authenticateToken, async (req, res) => {
 });
 
 // Serve screenshots
-app.get(/^\/api\/screenshots\/(.+)$/, async (req, res) => {
+app.get(/^\/api\/screenshots\/(.+)$/, authenticateToken, async (req, res) => {
   try {
     const filename = req.params[0];
     const path = await import("path");

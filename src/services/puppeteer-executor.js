@@ -467,11 +467,129 @@ export class PuppeteerExecutor {
         finalTitle: finalPageTitle,
       });
 
+      // Navigate to class booking page
+      const classBookingUrl =
+        "https://cityofsydneyleisure.perfectmind.com/38044/Clients/BookMe4BookingPages/Classes?widgetId=2fcfcd14-ad73-4325-ba9c-c0c27436192b&calendarId=819c55aa-be84-4007-8187-33e973bcc8bd&singleCalendarWidget=False";
+      logStep("Navigating to class booking page", { url: classBookingUrl });
+      await page.goto(classBookingUrl, {
+        waitUntil: "networkidle2",
+        timeout: 30000,
+      });
+
+      // Wait for page to load
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+
+      // Search for target class name
+      const targetClassName = automation.target_class_name;
+      logStep("Searching for target class", { targetClassName });
+
+      let classFound = false;
+      let loadMoreAttempts = 0;
+      const maxLoadMoreAttempts = 5;
+
+      while (!classFound && loadMoreAttempts < maxLoadMoreAttempts) {
+        // Look for the target class name on the page
+        const classElements = await page.$$eval("*", (elements) =>
+          elements
+            .filter((el) => {
+              const text = el.textContent ? el.textContent.trim() : "";
+              return text.includes("360 Strength") || text.includes("Book");
+            })
+            .map((el) => ({
+              text: el.textContent ? el.textContent.trim() : "",
+              tagName: el.tagName,
+              className: el.className,
+            }))
+        );
+
+        logStep("Found class-related elements", {
+          count: classElements.length,
+          elements: classElements.slice(0, 5), // Log first 5 elements
+        });
+
+        // Check if target class is found
+        const targetClassElement = classElements.find((el) =>
+          el.text.includes(targetClassName)
+        );
+
+        if (targetClassElement) {
+          logStep("Target class found", {
+            targetClassName,
+            elementText: targetClassElement.text,
+          });
+          classFound = true;
+          break;
+        }
+
+        // If not found, try to click "Load More" button
+        const loadMoreButton = await page.evaluateHandle(() => {
+          const buttons = Array.from(document.querySelectorAll("a, button"));
+          return buttons.find(
+            (btn) =>
+              btn.textContent &&
+              btn.textContent.toLowerCase().includes("load more")
+          );
+        });
+
+        if (loadMoreButton) {
+          loadMoreAttempts++;
+          logStep("Clicking Load More button", { attempt: loadMoreAttempts });
+
+          try {
+            await loadMoreButton.click();
+            await page.waitForTimeout(3000); // Wait for new content to load
+          } catch (error) {
+            logStep("Error clicking Load More", { error: error.message });
+            break;
+          }
+        } else {
+          logStep("Load More button not found", { attempt: loadMoreAttempts });
+          break;
+        }
+      }
+
+      if (!classFound) {
+        logStep("Target class not found after all attempts", {
+          targetClassName,
+          loadMoreAttempts,
+        });
+        throw new Error(
+          `Target class "${targetClassName}" not found after ${loadMoreAttempts} load more attempts`
+        );
+      }
+
+      // Take screenshot of class booking page
+      const classBookingScreenshotPath = path.default.join(
+        screenshotsDir,
+        "class-booking-page.png"
+      );
+      await page.screenshot({
+        path: classBookingScreenshotPath,
+        fullPage: true,
+      });
+      logStep("Class booking page screenshot captured", {
+        filename: "class-booking-page.png",
+        path: classBookingScreenshotPath,
+      });
+
       const endTime = new Date().toISOString();
+      // Get final page info after class booking navigation
+      const finalClassBookingUrl = page.url();
+      const finalClassBookingTitle = await page.title();
+
+      logStep("Class booking page loaded", {
+        url: finalClassBookingUrl,
+        title: finalClassBookingTitle,
+        classFound: true,
+        loadMoreAttempts,
+      });
+
       const executionMetadata = {
         login_successful: true,
-        final_url: finalUrl,
-        final_title: finalPageTitle,
+        class_found: true,
+        target_class: targetClassName,
+        final_url: finalClassBookingUrl,
+        final_title: finalClassBookingTitle,
         execution_time: endTime,
         duration_seconds: Math.round(
           (new Date(endTime) - new Date(startTime)) / 1000
@@ -480,11 +598,17 @@ export class PuppeteerExecutor {
         screenshots: [
           `execution-${executionId}/login-page.png`,
           `execution-${executionId}/after-login.png`,
+          `execution-${executionId}/class-booking-page.png`,
         ],
         form_elements: {
           email_selector: emailSelector,
           password_selector: passwordSelector,
           button_selector: buttonSelector,
+        },
+        class_search: {
+          target_class: targetClassName,
+          class_found: true,
+          load_more_attempts: loadMoreAttempts,
         },
       };
 
@@ -516,6 +640,7 @@ export class PuppeteerExecutor {
         screenshots: [
           `execution-${executionId}/login-page.png`,
           `execution-${executionId}/after-login.png`,
+          `execution-${executionId}/class-booking-page.png`,
         ],
       };
 

@@ -324,7 +324,10 @@ const Dashboard = () => {
                 </button>
               </div>
 
-              <ExecutionList executions={executions} />
+              <ExecutionList
+                executions={executions}
+                onExecutionDeleted={fetchExecutions}
+              />
             </div>
           )}
         </div>
