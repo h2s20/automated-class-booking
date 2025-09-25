@@ -68,7 +68,8 @@ const ScreenshotImage = ({ screenshot, index }) => {
     <img
       src={imageSrc}
       alt={`Execution screenshot ${index + 1}`}
-      className="w-full h-auto rounded border"
+      className="w-full h-auto rounded border cursor-pointer hover:opacity-90 transition-opacity"
+      onClick={() => window.open(imageSrc, '_blank')}
     />
   );
 };
@@ -77,6 +78,7 @@ const ExecutionList = ({ executions, onExecutionDeleted }) => {
   const [expandedId, setExpandedId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(null);
+  const [selectedImage, setSelectedImage] = useState(null);
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -321,96 +323,232 @@ const ExecutionList = ({ executions, onExecutionDeleted }) => {
 
               {expandedId === execution.id && (
                 <div className="mt-4 border-t pt-4">
+                  {/* Display Screenshots First */}
+                  {execution.metadata && (
+                    <>
+                      {/* Screenshots Section - Now with better UI */}
+                      {(execution.metadata.screenshots_captured?.length > 0 ||
+                        execution.metadata.screenshots?.length > 0) && (
+                        <div className="mb-6">
+                          <div className="flex items-center justify-between mb-3">
+                            <h4 className="text-sm font-semibold text-gray-900">
+                              📸 Screenshots
+                            </h4>
+                            {execution.metadata.screenshots_captured && (
+                              <span className="text-xs text-gray-500">
+                                {execution.metadata.screenshots_captured.length} captured
+                                {execution.metadata.screenshots_failed?.length > 0 &&
+                                  ` / ${execution.metadata.screenshots_failed.length} failed`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                            {(execution.metadata.screenshots_captured ||
+                              execution.metadata.screenshots || []).map(
+                              (screenshot, index) => {
+                                const screenshotPath = typeof screenshot === 'string'
+                                  ? screenshot
+                                  : screenshot.filename;
+                                const description = typeof screenshot === 'object'
+                                  ? screenshot.description
+                                  : screenshotPath.split('/').pop().replace('.png', '').replace(/-/g, ' ');
+
+                                return (
+                                  <div
+                                    key={index}
+                                    className="group relative bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow"
+                                  >
+                                    <div className="aspect-w-16 aspect-h-9 bg-gray-100 rounded-t-lg overflow-hidden">
+                                      <ScreenshotImage
+                                        screenshot={screenshotPath}
+                                        index={index}
+                                      />
+                                    </div>
+                                    <div className="p-2">
+                                      <p className="text-xs text-gray-600 truncate capitalize">
+                                        {description}
+                                      </p>
+                                    </div>
+                                  </div>
+                                );
+                              }
+                            )}
+                          </div>
+
+                          {/* Failed Screenshots */}
+                          {execution.metadata.screenshots_failed?.length > 0 && (
+                            <div className="mt-3 p-3 bg-red-50 rounded-lg">
+                              <h5 className="text-xs font-medium text-red-800 mb-2">Failed Screenshots:</h5>
+                              <div className="space-y-1">
+                                {execution.metadata.screenshots_failed.map((failed, idx) => (
+                                  <div key={idx} className="text-xs text-red-600">
+                                    • {failed.description}: {failed.error}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Error Message */}
                   {execution.error_message && (
                     <div className="mb-4">
-                      <h4 className="text-sm font-medium text-red-800 mb-2">
-                        Error Message:
+                      <h4 className="text-sm font-semibold text-red-900 mb-2">
+                        ❌ Error Message
                       </h4>
-                      <div className="bg-red-50 border border-red-200 rounded-md p-3">
-                        <p className="text-sm text-red-700">
+                      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                        <p className="text-sm text-red-800 font-mono">
                           {execution.error_message}
                         </p>
                       </div>
                     </div>
                   )}
 
-                  {/* Display Screenshots */}
-                  {execution.metadata &&
-                    execution.metadata.screenshots &&
-                    execution.metadata.screenshots.length > 0 && (
-                      <div className="mt-4">
-                        <h4 className="text-sm font-medium text-gray-800 mb-2">
-                          Screenshots:
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {execution.metadata.screenshots.map(
-                            (screenshot, index) => (
-                              <div
-                                key={index}
-                                className="border border-gray-200 rounded-md p-3"
-                              >
-                                <h5 className="text-xs font-medium text-gray-600 mb-2">
-                                  {screenshot}
-                                </h5>
-                                <div className="relative">
-                                  <ScreenshotImage
-                                    screenshot={screenshot}
-                                    index={index}
-                                  />
-                                </div>
+                  {/* Execution Details Section */}
+                  {execution.metadata && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+                      {/* Key Information */}
+                      {execution.metadata.class_search && (
+                        <div className="bg-blue-50 rounded-lg p-4">
+                          <h4 className="text-sm font-semibold text-blue-900 mb-3">
+                            🎯 Class Booking Details
+                          </h4>
+                          <div className="space-y-2">
+                            <div className="flex justify-between text-sm">
+                              <span className="text-gray-600">Target Class:</span>
+                              <span className="font-medium text-gray-900">
+                                {execution.metadata.class_search.target_class}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-gray-600">Class Found:</span>
+                              <span className={`font-medium ${execution.metadata.class_search.class_found ? 'text-green-600' : 'text-red-600'}`}>
+                                {execution.metadata.class_search.class_found ? '✅ Yes' : '❌ No'}
+                              </span>
+                            </div>
+                            {execution.metadata.class_search.load_more_attempts > 0 && (
+                              <div className="flex justify-between text-sm">
+                                <span className="text-gray-600">Load More Clicks:</span>
+                                <span className="font-medium text-gray-900">
+                                  {execution.metadata.class_search.load_more_attempts}
+                                </span>
                               </div>
-                            )
-                          )}
+                            )}
+                            <div className="flex justify-between text-sm">
+                              <span className="text-gray-600">Booking Attempted:</span>
+                              <span className={`font-medium ${execution.metadata.class_search.booking_attempted ? 'text-green-600' : 'text-gray-400'}`}>
+                                {execution.metadata.class_search.booking_attempted ? '✅ Yes' : '➖ No'}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+
+                      {/* Performance Metrics */}
+                      {execution.metadata.duration_seconds && (
+                        <div className="bg-green-50 rounded-lg p-4">
+                          <h4 className="text-sm font-semibold text-green-900 mb-3">
+                            ⚡ Performance
+                          </h4>
+                          <div className="space-y-2">
+                            <div className="flex justify-between text-sm">
+                              <span className="text-gray-600">Duration:</span>
+                              <span className="font-medium text-gray-900">
+                                {execution.metadata.duration_seconds}s
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-gray-600">Login Success:</span>
+                              <span className={`font-medium ${execution.metadata.login_successful ? 'text-green-600' : 'text-red-600'}`}>
+                                {execution.metadata.login_successful ? '✅ Yes' : '❌ No'}
+                              </span>
+                            </div>
+                            {execution.metadata.final_url && (
+                              <div className="text-sm">
+                                <span className="text-gray-600">Final URL:</span>
+                                <p className="font-mono text-xs text-gray-700 mt-1 break-all">
+                                  {execution.metadata.final_url}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Display Execution Steps */}
                   {execution.metadata &&
                     execution.metadata.steps &&
                     execution.metadata.steps.length > 0 && (
                       <div className="mt-4">
-                        <h4 className="text-sm font-medium text-gray-800 mb-2">
-                          Execution Steps:
-                        </h4>
-                        <div className="bg-gray-50 border border-gray-200 rounded-md p-3 max-h-64 overflow-y-auto">
-                          <div className="space-y-2">
-                            {execution.metadata.steps.map((step, index) => (
-                              <div
-                                key={index}
-                                className="flex items-start space-x-3"
-                              >
-                                <div className="flex-shrink-0">
-                                  <div className="w-6 h-6 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-medium">
-                                    {index + 1}
+                        <div className="flex items-center justify-between mb-3">
+                          <h4 className="text-sm font-semibold text-gray-900">
+                            📋 Execution Timeline
+                          </h4>
+                          <span className="text-xs text-gray-500">
+                            {execution.metadata.steps.length} steps
+                          </span>
+                        </div>
+                        <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 max-h-96 overflow-y-auto">
+                          <div className="space-y-3">
+                            {execution.metadata.steps.map((step, index) => {
+                              const isError = step.step.toLowerCase().includes('error') ||
+                                             step.step.toLowerCase().includes('failed');
+                              const isSuccess = step.step.toLowerCase().includes('success') ||
+                                               step.step.toLowerCase().includes('found');
+
+                              return (
+                                <div
+                                  key={index}
+                                  className="flex items-start space-x-3 group"
+                                >
+                                  <div className="flex-shrink-0">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-medium ${
+                                      isError ? 'bg-red-100 text-red-700' :
+                                      isSuccess ? 'bg-green-100 text-green-700' :
+                                      'bg-blue-100 text-blue-700'
+                                    }`}>
+                                      {isError ? '!' : index + 1}
+                                    </div>
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between">
+                                      <p className={`text-sm font-medium ${
+                                        isError ? 'text-red-900' :
+                                        isSuccess ? 'text-green-900' :
+                                        'text-gray-900'
+                                      }`}>
+                                        {step.step}
+                                      </p>
+                                      <span className="text-xs text-gray-500 ml-2 flex-shrink-0">
+                                        {new Date(
+                                          step.timestamp
+                                        ).toLocaleTimeString()}
+                                      </span>
+                                    </div>
+                                    {step.details &&
+                                      Object.keys(step.details).length > 0 && (
+                                        <details className="mt-1 group">
+                                          <summary className="text-xs text-gray-500 cursor-pointer hover:text-gray-700">
+                                            View details
+                                          </summary>
+                                          <pre className="mt-2 text-xs text-gray-600 bg-white p-3 rounded-lg border overflow-x-auto">
+                                            {JSON.stringify(
+                                              step.details,
+                                              null,
+                                              2
+                                            )}
+                                          </pre>
+                                        </details>
+                                      )}
                                   </div>
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center space-x-2">
-                                    <p className="text-sm font-medium text-gray-900">
-                                      {step.step}
-                                    </p>
-                                    <span className="text-xs text-gray-500">
-                                      {new Date(
-                                        step.timestamp
-                                      ).toLocaleTimeString()}
-                                    </span>
-                                  </div>
-                                  {step.details &&
-                                    Object.keys(step.details).length > 0 && (
-                                      <div className="mt-1">
-                                        <pre className="text-xs text-gray-600 bg-white p-2 rounded border">
-                                          {JSON.stringify(
-                                            step.details,
-                                            null,
-                                            2
-                                          )}
-                                        </pre>
-                                      </div>
-                                    )}
-                                </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       </div>

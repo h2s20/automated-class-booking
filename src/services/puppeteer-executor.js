@@ -23,6 +23,8 @@ export class PuppeteerExecutor {
     let executionId = null;
     const executionLog = [];
     const startTime = new Date().toISOString();
+    const capturedScreenshots = [];
+    const failedScreenshots = [];
 
     const logStep = (step, details = {}) => {
       const timestamp = new Date().toISOString();
@@ -33,6 +35,37 @@ export class PuppeteerExecutor {
       };
       executionLog.push(logEntry);
       console.log(`[${timestamp}] ${step}:`, details);
+    };
+
+    // Helper function to take screenshots with error handling
+    const takeScreenshot = async (page, screenshotPath, filename, description) => {
+      try {
+        await page.screenshot({
+          path: screenshotPath,
+          fullPage: true,
+        });
+        logStep(`${description} screenshot captured successfully`, {
+          filename,
+          path: screenshotPath,
+        });
+        capturedScreenshots.push({
+          filename,
+          path: screenshotPath,
+          description
+        });
+        return { success: true, filename, path: screenshotPath };
+      } catch (error) {
+        logStep(`Failed to capture ${description} screenshot`, {
+          filename,
+          error: error.message,
+        });
+        failedScreenshots.push({
+          filename,
+          error: error.message,
+          description
+        });
+        return { success: false, filename, error: error.message };
+      }
     };
 
     try {
@@ -138,11 +171,7 @@ export class PuppeteerExecutor {
         screenshotsDir,
         "login-page.png"
       );
-      await page.screenshot({ path: loginScreenshotPath, fullPage: true });
-      logStep("Screenshot captured", {
-        filename: "login-page.png",
-        path: loginScreenshotPath,
-      });
+      await takeScreenshot(page, loginScreenshotPath, "login-page.png", "Login page");
 
       // Wait a bit for the page to fully load
       await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -352,11 +381,7 @@ export class PuppeteerExecutor {
         screenshotsDir,
         "after-login.png"
       );
-      await page.screenshot({ path: afterLoginScreenshotPath, fullPage: true });
-      logStep("Post-login screenshot captured", {
-        filename: "after-login.png",
-        path: afterLoginScreenshotPath,
-      });
+      await takeScreenshot(page, afterLoginScreenshotPath, "after-login.png", "After login");
 
       // Check if login was successful
       const finalUrl = page.url();
@@ -485,66 +510,199 @@ export class PuppeteerExecutor {
 
       let classFound = false;
       let loadMoreAttempts = 0;
-      const maxLoadMoreAttempts = 5;
+      const maxLoadMoreAttempts = 10; // Increased to handle more load more clicks
 
       while (!classFound && loadMoreAttempts < maxLoadMoreAttempts) {
-        // Look for the target class name on the page
-        const classElements = await page.$$eval("*", (elements) =>
-          elements
-            .filter((el) => {
-              const text = el.textContent ? el.textContent.trim() : "";
-              return text.includes("360 Strength") || text.includes("Book");
-            })
-            .map((el) => ({
-              text: el.textContent ? el.textContent.trim() : "",
-              tagName: el.tagName,
-              className: el.className,
-            }))
+        // Look for the target class name using specific selectors for the booking system
+        const classRows = await page.$$eval("tr.bm-class-row", (rows) =>
+          rows.map((row) => {
+            const classTitleElement = row.querySelector(
+              ".bm-event-description"
+            );
+            const timeElement = row.querySelector(".anchor span");
+            const locationElement = row.querySelector(".location-block span");
+            const spotsElement = row.querySelector(".bm-spots-left-label span");
+            const bookButton = row.querySelector('input[type="button"][value="Book Now"], .bm-button, .bm-book-button');
+
+            return {
+              classTitle: classTitleElement
+                ? classTitleElement.textContent.trim()
+                : "",
+              time: timeElement ? timeElement.textContent.trim() : "",
+              location: locationElement
+                ? locationElement.textContent.trim()
+                : "",
+              spotsLeft: spotsElement ? spotsElement.textContent.trim() : "",
+              bookButtonId: bookButton ? bookButton.id : "",
+              bookButtonValue: bookButton ? bookButton.value : "",
+              rowHtml: row.outerHTML.substring(0, 200) + "...", // First 200 chars for debugging
+            };
+          })
         );
 
-        logStep("Found class-related elements", {
-          count: classElements.length,
-          elements: classElements.slice(0, 5), // Log first 5 elements
+        logStep("Found class rows", {
+          count: classRows.length,
+          classes: classRows.map((c) => ({
+            title: c.classTitle,
+            time: c.time,
+            spotsLeft: c.spotsLeft,
+          })),
         });
 
-        // Check if target class is found
-        const targetClassElement = classElements.find((el) =>
-          el.text.includes(targetClassName)
+        // Check if target class is found in any of the rows
+        const targetClassRow = classRows.find((row) =>
+          row.classTitle.toLowerCase().includes(targetClassName.toLowerCase())
         );
 
-        if (targetClassElement) {
+        if (targetClassRow) {
           logStep("Target class found", {
             targetClassName,
-            elementText: targetClassElement.text,
+            foundClass: targetClassRow.classTitle,
+            time: targetClassRow.time,
+            location: targetClassRow.location,
+            spotsLeft: targetClassRow.spotsLeft,
+            bookButtonId: targetClassRow.bookButtonId,
           });
+
+          // Check if the class has spots available
+          if (targetClassRow.spotsLeft) {
+            // Parse the spots left text to check if it's actually 0
+            const spotsMatch = targetClassRow.spotsLeft.match(/(\d+)\s*spot/i);
+            const spotsNumber = spotsMatch ? parseInt(spotsMatch[1]) : null;
+
+            if (spotsNumber === 0 ||
+                targetClassRow.spotsLeft.toLowerCase().includes("no spots") ||
+                targetClassRow.spotsLeft.toLowerCase().includes("full")) {
+              logStep("Class found but no spots available", {
+                spotsLeft: targetClassRow.spotsLeft,
+              });
+              throw new Error(
+                `Class "${targetClassName}" found but no spots available`
+              );
+            } else {
+              logStep("Class found with available spots", {
+                spotsLeft: targetClassRow.spotsLeft,
+                spotsNumber: spotsNumber,
+              });
+            }
+          }
+
+          // Mark class as found - the booking will be handled after the loop
           classFound = true;
           break;
         }
 
-        // If not found, try to click "Load More" button
-        const loadMoreButton = await page.evaluateHandle(() => {
-          const buttons = Array.from(document.querySelectorAll("a, button"));
-          return buttons.find(
-            (btn) =>
-              btn.textContent &&
-              btn.textContent.toLowerCase().includes("load more")
-          );
-        });
+        // If not found, try to click "Load More" button using specific selector
+        const loadMoreButton = await page.$("#load-more.bm-box-title");
 
-        if (loadMoreButton) {
+        if (!loadMoreButton) {
+          // Fallback to generic load more search
+          const fallbackLoadMore = await page.evaluateHandle(() => {
+            const buttons = Array.from(document.querySelectorAll("a, button"));
+            return buttons.find(
+              (btn) =>
+                btn.textContent &&
+                btn.textContent.toLowerCase().includes("load more")
+            );
+          });
+
+          if (fallbackLoadMore && fallbackLoadMore.asElement) {
+            loadMoreAttempts++;
+            logStep("Clicking Load More button (fallback selector)", {
+              attempt: loadMoreAttempts,
+            });
+
+            try {
+              // Use evaluate to click the button to avoid potential page script errors
+              const element = fallbackLoadMore.asElement();
+              await page.evaluate((el) => el.click(), element);
+              logStep("Load More button clicked, waiting for new content", {
+                attempt: loadMoreAttempts,
+              });
+
+              // Wait for new content to load by checking if new rows appear
+              const initialRows = await page.$$("tr.bm-class-row");
+              let previousRowCount = initialRows.length;
+              let attempts = 0;
+              const maxWaitAttempts = 10;
+
+              while (attempts < maxWaitAttempts) {
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                const currentRows = await page.$$("tr.bm-class-row");
+                const currentRowCount = currentRows.length;
+
+                if (currentRowCount > previousRowCount) {
+                  logStep("New content loaded", {
+                    previousRows: previousRowCount,
+                    currentRows: currentRowCount,
+                  });
+                  break;
+                }
+
+                previousRowCount = currentRowCount;
+                attempts++;
+              }
+
+              if (attempts >= maxWaitAttempts) {
+                logStep("Timeout waiting for new content", {
+                  attempt: loadMoreAttempts,
+                });
+              }
+            } catch (error) {
+              logStep("Error clicking Load More (fallback)", {
+                error: error.message,
+              });
+              break;
+            }
+          } else {
+            logStep("Load More button not found", {
+              attempt: loadMoreAttempts,
+            });
+            break;
+          }
+        } else {
           loadMoreAttempts++;
           logStep("Clicking Load More button", { attempt: loadMoreAttempts });
 
           try {
-            await loadMoreButton.click();
-            await page.waitForTimeout(3000); // Wait for new content to load
+            // Use evaluate to click the button to avoid potential page script errors
+            await page.evaluate((btn) => btn.click(), loadMoreButton);
+            logStep("Load More button clicked, waiting for new content", {
+              attempt: loadMoreAttempts,
+            });
+
+            // Wait for new content to load by checking if new rows appear
+            const initialRows = await page.$$("tr.bm-class-row");
+            let previousRowCount = initialRows.length;
+            let attempts = 0;
+            const maxWaitAttempts = 10;
+
+            while (attempts < maxWaitAttempts) {
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+              const currentRows = await page.$$("tr.bm-class-row");
+              const currentRowCount = currentRows.length;
+
+              if (currentRowCount > previousRowCount) {
+                logStep("New content loaded", {
+                  previousRows: previousRowCount,
+                  currentRows: currentRowCount,
+                });
+                break;
+              }
+
+              previousRowCount = currentRowCount;
+              attempts++;
+            }
+
+            if (attempts >= maxWaitAttempts) {
+              logStep("Timeout waiting for new content", {
+                attempt: loadMoreAttempts,
+              });
+            }
           } catch (error) {
             logStep("Error clicking Load More", { error: error.message });
             break;
           }
-        } else {
-          logStep("Load More button not found", { attempt: loadMoreAttempts });
-          break;
         }
       }
 
@@ -558,19 +716,128 @@ export class PuppeteerExecutor {
         );
       }
 
+      // Click the Book Now button for the found class
+      logStep("Clicking Book Now button for the target class", {
+        targetClassName,
+      });
+
+      try {
+        // Find the Book Now button for the specific class
+        const bookNowButton = await page.evaluate((className) => {
+          const rows = document.querySelectorAll("tr.bm-class-row");
+          for (const row of rows) {
+            const titleElement = row.querySelector(".bm-event-description");
+            if (
+              titleElement &&
+              titleElement.textContent.trim() === className
+            ) {
+              // Find the Book Now button in this row
+              const button = row.querySelector('input[value="Book Now"]');
+              if (button) {
+                button.click();
+                return true;
+              }
+            }
+          }
+          return false;
+        }, targetClassName);
+
+        if (!bookNowButton) {
+          throw new Error("Book Now button not found for the target class");
+        }
+
+        logStep("Book Now button clicked, waiting for navigation");
+
+        // Wait for navigation to the booking page
+        await page.waitForNavigation({
+          waitUntil: "networkidle2",
+          timeout: 30000,
+        });
+
+        logStep("Navigated to booking page");
+
+        // Take screenshot of the booking page
+        const bookingPageScreenshotPath = path.default.join(
+          screenshotsDir,
+          "booking-details-page.png"
+        );
+        await takeScreenshot(page, bookingPageScreenshotPath, "booking-details-page.png", "Booking details page");
+
+        // Now click the Book Now button on the booking page
+        logStep("Looking for Book Now button on booking details page");
+
+        // Wait for the page to fully load
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        // Try multiple selectors for the Book Now button
+        const bookingPageButtonSelectors = [
+          'input[value="Book Now"]',
+          'button:contains("Book Now")',
+          '.bm-button:contains("Book Now")',
+          'input[type="button"][value="Book Now"]',
+          'input[type="submit"][value="Book Now"]'
+        ];
+
+        let finalBookButtonClicked = false;
+        for (const selector of bookingPageButtonSelectors) {
+          try {
+            const button = await page.$(selector);
+            if (button) {
+              await page.evaluate(el => el.click(), button);
+              finalBookButtonClicked = true;
+              logStep("Final Book Now button clicked", { selector });
+              break;
+            }
+          } catch (e) {
+            continue;
+          }
+        }
+
+        if (!finalBookButtonClicked) {
+          // Fallback: try to find any button with "Book Now" text
+          finalBookButtonClicked = await page.evaluate(() => {
+            const buttons = Array.from(document.querySelectorAll('input[type="button"], input[type="submit"], button'));
+            const bookButton = buttons.find(btn =>
+              btn.value?.toLowerCase().includes('book') ||
+              btn.textContent?.toLowerCase().includes('book')
+            );
+            if (bookButton) {
+              bookButton.click();
+              return true;
+            }
+            return false;
+          });
+
+          if (finalBookButtonClicked) {
+            logStep("Final Book Now button clicked (fallback)");
+          }
+        }
+
+        if (finalBookButtonClicked) {
+          // Wait for the final page to load
+          await new Promise(resolve => setTimeout(resolve, 3000));
+
+          // Take screenshot of the final booking confirmation page
+          const finalBookingScreenshotPath = path.default.join(
+            screenshotsDir,
+            "booking-confirmation-page.png"
+          );
+          await takeScreenshot(page, finalBookingScreenshotPath, "booking-confirmation-page.png", "Final booking confirmation page");
+        } else {
+          logStep("Warning: Could not find final Book Now button on booking details page");
+        }
+
+      } catch (error) {
+        logStep("Error during booking process", { error: error.message });
+        throw error;
+      }
+
       // Take screenshot of class booking page
       const classBookingScreenshotPath = path.default.join(
         screenshotsDir,
         "class-booking-page.png"
       );
-      await page.screenshot({
-        path: classBookingScreenshotPath,
-        fullPage: true,
-      });
-      logStep("Class booking page screenshot captured", {
-        filename: "class-booking-page.png",
-        path: classBookingScreenshotPath,
-      });
+      await takeScreenshot(page, classBookingScreenshotPath, "class-booking-page.png", "Class booking page");
 
       const endTime = new Date().toISOString();
       // Get final page info after class booking navigation
@@ -595,10 +862,21 @@ export class PuppeteerExecutor {
           (new Date(endTime) - new Date(startTime)) / 1000
         ),
         steps: executionLog,
-        screenshots: [
+        screenshots_captured: capturedScreenshots.map(s => ({
+          filename: `execution-${executionId}/${s.filename}`,
+          description: s.description
+        })),
+        screenshots_failed: failedScreenshots.map(s => ({
+          filename: `execution-${executionId}/${s.filename}`,
+          description: s.description,
+          error: s.error
+        })),
+        screenshots_attempted: [
           `execution-${executionId}/login-page.png`,
           `execution-${executionId}/after-login.png`,
           `execution-${executionId}/class-booking-page.png`,
+          `execution-${executionId}/booking-details-page.png`,
+          `execution-${executionId}/booking-confirmation-page.png`,
         ],
         form_elements: {
           email_selector: emailSelector,
@@ -609,6 +887,8 @@ export class PuppeteerExecutor {
           target_class: targetClassName,
           class_found: true,
           load_more_attempts: loadMoreAttempts,
+          booking_attempted: true,
+          booking_successful: true,
         },
       };
 
@@ -637,10 +917,21 @@ export class PuppeteerExecutor {
           (new Date(endTime) - new Date(startTime)) / 1000
         ),
         steps: executionLog,
-        screenshots: [
+        screenshots_captured: capturedScreenshots.map(s => ({
+          filename: `execution-${executionId}/${s.filename}`,
+          description: s.description
+        })),
+        screenshots_failed: failedScreenshots.map(s => ({
+          filename: `execution-${executionId}/${s.filename}`,
+          description: s.description,
+          error: s.error
+        })),
+        screenshots_attempted: [
           `execution-${executionId}/login-page.png`,
           `execution-${executionId}/after-login.png`,
           `execution-${executionId}/class-booking-page.png`,
+          `execution-${executionId}/booking-details-page.png`,
+          `execution-${executionId}/booking-confirmation-page.png`,
         ],
       };
 

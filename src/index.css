@@ -1,1 +1,21 @@
 @import "tailwindcss";
+
+/* Aspect ratio utility for screenshots */
+.aspect-w-16 {
+  position: relative;
+  padding-bottom: 56.25%; /* 16:9 aspect ratio */
+}
+
+.aspect-w-16 > * {
+  position: absolute;
+  height: 100%;
+  width: 100%;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.aspect-h-9 {
+  /* Handled by aspect-w-16 */
+}
